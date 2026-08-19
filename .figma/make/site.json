@@ -1,0 +1,10 @@
+{
+  "description": "Streamlines error detection and testing processes to ensure smooth, reliable software performance for developers and QA teams.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
