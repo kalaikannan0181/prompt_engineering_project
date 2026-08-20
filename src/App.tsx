@@ -6,8 +6,8 @@ import Step02Education from './components/steps/Step02Education'
 import Step03Experience from './components/steps/Step03Experience'
 import Step04Skills from './components/steps/Step04Skills'
 import Step05TargetJob from './components/steps/Step05TargetJob'
-import Step06TargetCompany from './components/steps/Step06TargetCompany'
 import Step07Resume from './components/steps/Step07Resume'
+import Step07Preferences from './components/steps/Step07Preferences'
 import HomePage from './components/HomePage'
 import ResearchPage from './components/ResearchPage'
 import Module2Page from './components/Module2Page'
@@ -16,6 +16,10 @@ import { ResearchResponse } from './module1/research'
 import { Module2Response } from './module2/extraction'
 import { Module3Response, analyzeSkillGap } from './module3/gap-analysis'
 import { Module4Response, generateRoadmap, estimateTotalHours } from './module4/roadmap'
+import { ResumeAnalysisResponse } from './module3/resume-analysis'
+import { InterviewSession, startInterviewSession, getInterviewQuestion } from './module3/interview-bot'
+import FloatingAIButton from './components/FloatingAIButton'
+import AIAssistant from './components/AIAssistant'
 import Module4Page from './components/Module4Page'
 import LoadingSpinner from './components/LoadingSpinner'
 
@@ -39,12 +43,16 @@ export interface UserData {
   education: string
   specialization: string
   experience: string
+  currentYear: string
+  internshipsProjects: string
   experienceProof: File | null
   skills: string[]
   targetJob: string
   targetCompany: string
   noSpecificCompany: boolean
   resume: File | null
+  careerGoals: string
+  preferredLearningDirection: string
 }
 
 type Screen = 'welcome' | 'step1' | 'step2' | 'step3' | 'step4' | 'step5' | 'step6' | 'step7' | 'home' | 'research' | 'module2' | 'module3' | 'module4'
@@ -52,7 +60,8 @@ type Screen = 'welcome' | 'step1' | 'step2' | 'step3' | 'step4' | 'step5' | 'ste
 const STEPS: Screen[] = ['step1', 'step2', 'step3', 'step4', 'step5', 'step6', 'step7']
 
 export default function App() {
-  const [screen, setScreen] = useState<Screen>(() => (localStorage.getItem('skillgap-screen') as Screen | null) || 'welcome')
+  // Every browser entry starts at the landing screen; profile and analysis data remain persisted separately.
+  const [screen, setScreen] = useState<Screen>('welcome')
   const [direction, setDirection] = useState<'forward' | 'back'>('forward')
   const [animKey, setAnimKey] = useState(0)
   const [analysisId] = useState(() => localStorage.getItem('skillgap-analysis-id') || generateUUID())
@@ -66,18 +75,28 @@ export default function App() {
   const [gapAnalysisError, setGapAnalysisError] = useState<string | null>(null)
   const [roadmapResult, setRoadmapResult] = useState<Module4Response | null>(() => JSON.parse(localStorage.getItem('skillgap-roadmap') || 'null') as Module4Response | null)
   const [roadmapError, setRoadmapError] = useState<string | null>(null)
+  const [resumeAnalysis, setResumeAnalysis] = useState<ResumeAnalysisResponse | null>(() => JSON.parse(localStorage.getItem('skillgap-resume-analysis') || 'null') as ResumeAnalysisResponse | null)
+  const [resumeAnalysisError, setResumeAnalysisError] = useState<string | null>(null)
+  const [resumeAnalysisInFlight, setResumeAnalysisInFlight] = useState(false)
+  const [interviewSession, setInterviewSession] = useState<InterviewSession | null>(null)
+  const [interviewInFlight, setInterviewInFlight] = useState(false)
+  const [showAIAssistant, setShowAIAssistant] = useState(false)
   const [notice, setNotice] = useState('')
   const [userData, setUserData] = useState<UserData>(() => ({
     name: '',
     education: '',
     specialization: '',
     experience: '',
+    currentYear: '',
+    internshipsProjects: '',
     experienceProof: null,
     skills: [],
     targetJob: '',
     targetCompany: '',
     noSpecificCompany: false,
     resume: null,
+    careerGoals: '',
+    preferredLearningDirection: '',
     ...JSON.parse(localStorage.getItem('skillgap-user') || '{}'),
     experienceProof: null,
     resume: null,
@@ -90,6 +109,7 @@ export default function App() {
   useEffect(() => { if (extractionResult) localStorage.setItem('skillgap-extraction', JSON.stringify(extractionResult)) }, [extractionResult])
   useEffect(() => { if (gapAnalysisResult) localStorage.setItem('skillgap-gap-analysis', JSON.stringify(gapAnalysisResult)) }, [gapAnalysisResult])
   useEffect(() => { if (roadmapResult) localStorage.setItem('skillgap-roadmap', JSON.stringify(roadmapResult)) }, [roadmapResult])
+  useEffect(() => { if (resumeAnalysis) localStorage.setItem('skillgap-resume-analysis', JSON.stringify(resumeAnalysis)) }, [resumeAnalysis])
   useEffect(() => {
     const saved = JSON.parse(localStorage.getItem(`skillgap-analysis-${analysisId}`) || 'null') as { research?: ResearchResponse; extraction?: Module2Response } | null
     if (saved?.research && saved.research.analysis_id === analysisId) setResearchResult(saved.research)
@@ -133,7 +153,7 @@ export default function App() {
 
   const startResearch = async () => {
     if (!userData.targetJob.trim()) return
-    const payload = { analysis_id: analysisId, targetJob: userData.targetJob.trim(), targetCompany: userData.noSpecificCompany ? '' : userData.targetCompany.trim() }
+    const payload = { analysis_id: analysisId, targetJob: userData.targetJob.trim(), targetCompany: userData.noSpecificCompany ? '' : userData.targetCompany.trim(), experience: userData.experience }
     console.log('[Module 1] Request URL:', '/api/module1/research')
     console.log('[Module 1] Request payload:', payload)
     setResearchInFlight(true)
@@ -149,7 +169,10 @@ export default function App() {
       const responseBody = await response.json().catch(() => null)
       console.log('[Module 1] Response status:', response.status)
       console.log('[Module 1] Response:', responseBody)
-      if (!response.ok) throw new Error(`Research request failed with ${response.status}`)
+      if (!response.ok) {
+        setResearchError(typeof responseBody?.code === 'string' ? responseBody.code : 'research-failed')
+        return
+      }
       const nextResearch = responseBody as ResearchResponse
       setResearchResult(nextResearch)
       setExtractionResult(null)
@@ -171,12 +194,27 @@ export default function App() {
       navigate('module2')
       return
     }
-    if (module === 'module3') { navigate('module3'); return }
-    if (module === 'module4') { navigate('module4'); return }
+    if (module === 'module3') { currentGapAnalysis ? navigate('module3') : currentExtraction ? performGapAnalysis() : navigate('module3'); return }
+    if (module === 'module4') { currentGapAnalysis ? roadmapResult ? navigate('module4') : performRoadmapGeneration() : navigate('module4'); return }
   }
 
   const continueJourney = () => {
-    // Just return to home - users select modules from the module cards
+    if (!currentResearch) {
+      startResearch()
+      return
+    }
+    if (!currentExtraction) {
+      startExtraction()
+      return
+    }
+    if (!currentGapAnalysis) {
+      performGapAnalysis()
+      return
+    }
+    if (!roadmapResult) {
+      performRoadmapGeneration()
+      return
+    }
     navigate('home')
   }
 
@@ -212,7 +250,10 @@ export default function App() {
       const responseBody = await response.json().catch(() => null)
       console.log('[Module 2] Response status:', response.status)
       console.log('[Module 2] Response body:', responseBody)
-      if (!response.ok) throw new Error(`AI extraction failed with ${response.status}`)
+      if (!response.ok) {
+        setExtractionError(typeof responseBody?.code === 'string' ? responseBody.code : 'extraction-failed')
+        return
+      }
       const nextExtraction = responseBody as Module2Response
       setExtractionResult(nextExtraction)
       saveSession(currentResearch, nextExtraction)
@@ -330,37 +371,129 @@ export default function App() {
     }
   }
 
+  const performResumeAnalysis = async () => {
+    if (!userData.resume || resumeAnalysisInFlight) return
+    setResumeAnalysisInFlight(true)
+    setResumeAnalysisError(null)
+    try {
+      const bytes = new Uint8Array(await userData.resume.arrayBuffer())
+      let binary = ''
+      const chunkSize = 0x8000
+      for (let index = 0; index < bytes.length; index += chunkSize) binary += String.fromCharCode(...bytes.subarray(index, index + chunkSize))
+      const marketSkills = currentExtraction?.technical_skills.map(skill => skill.name) ?? currentResearch?.requirements.map(requirement => requirement.skill) ?? []
+      const response = await fetch('/api/module3/analyze-resume', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ file_name: userData.resume.name, mime_type: userData.resume.type, base64: btoa(binary), target_job: userData.targetJob, user_skills: userData.skills, market_skills: marketSkills }),
+      })
+      const responseBody = await response.json().catch(() => null)
+      if (!response.ok) {
+        setResumeAnalysisError(typeof responseBody?.code === 'string' ? responseBody.code : 'resume-provider-failed')
+        return
+      }
+      setResumeAnalysis(responseBody as ResumeAnalysisResponse)
+    } catch (error) {
+      console.error('[Module 3] Resume analysis error:', error)
+      setResumeAnalysisError('resume-provider-failed')
+    } finally {
+      setResumeAnalysisInFlight(false)
+    }
+  }
 
+  const startInterview = async () => {
+    const session = await startInterviewSession(`interview-${analysisId}`, userData.targetJob, userData.skills, 'medium')
+    setInterviewSession(session)
+    setInterviewInFlight(true)
+    try {
+      const firstQuestion = await getInterviewQuestion(session, '')
+      setInterviewSession(prev => prev ? { ...prev, messages: [{ id: '1', role: 'bot', content: firstQuestion, timestamp: new Date().toISOString() }] } : null)
+    } catch (error) {
+      console.error('[Module 3] Interview start error:', error)
+    } finally {
+      setInterviewInFlight(false)
+    }
+  }
+
+
+
+  const aiScreens = new Set<Screen>(['home', 'research', 'module2', 'module3', 'module4'])
 
   if (screen === 'welcome') {
     return <Welcome onBegin={goNext} />
   }
 
   if (screen === 'home') {
-    return <HomePage userData={userData} animKey={animKey} analysisId={analysisId} researchResult={currentResearch} moduleStatuses={moduleStatuses} notice={notice} onAnalyze={startResearch} onOpenModule={openModule} onContinue={continueJourney} />
+    return (
+      <>
+        <HomePage userData={userData} animKey={animKey} analysisId={analysisId} researchResult={currentResearch} moduleStatuses={moduleStatuses} notice={notice} onAnalyze={startResearch} onOpenModule={openModule} onContinue={continueJourney} />
+        {aiScreens.has(screen) && (
+          <>
+            <FloatingAIButton onClick={() => setShowAIAssistant(true)} />
+            <AIAssistant isOpen={showAIAssistant} onClose={() => setShowAIAssistant(false)} userData={userData} researchResult={currentResearch} extractionResult={currentExtraction} gapAnalysisResult={currentGapAnalysis} roadmapResult={roadmapResult} />
+          </>
+        )}
+      </>
+    )
   }
 
   if (screen === 'research') {
     if (researchInFlight) {
-      return <LoadingSpinner title="Researching your target role." description={`${userData.targetJob} · ${userData.noSpecificCompany ? 'General market' : userData.targetCompany}`} steps={['Searching current job postings', 'Finding relevant companies', 'Analyzing job sources', 'Preparing requirements']} currentStep={1} />
+      return (
+        <>
+          <LoadingSpinner title="Researching your target role." description={`${userData.targetJob} · ${userData.noSpecificCompany ? 'General market' : userData.targetCompany}`} steps={['Searching current job postings', 'Finding relevant companies', 'Analyzing job sources', 'Preparing requirements']} currentStep={1} />
+          <FloatingAIButton onClick={() => setShowAIAssistant(true)} />
+          <AIAssistant isOpen={showAIAssistant} onClose={() => setShowAIAssistant(false)} userData={userData} researchResult={currentResearch} extractionResult={currentExtraction} gapAnalysisResult={currentGapAnalysis} roadmapResult={roadmapResult} />
+        </>
+      )
     }
-    return <ResearchPage targetJob={userData.targetJob} targetCompany={userData.noSpecificCompany ? '' : userData.targetCompany} result={currentResearch} error={researchError} onRetry={startResearch} onExtract={startExtraction} onHome={() => navigate('home', 'back')} />
+    return (
+      <>
+        <ResearchPage targetJob={userData.targetJob} targetCompany={userData.noSpecificCompany ? '' : userData.targetCompany} result={currentResearch} error={researchError} onRetry={startResearch} onExtract={startExtraction} onHome={() => navigate('home', 'back')} />
+        <FloatingAIButton onClick={() => setShowAIAssistant(true)} />
+        <AIAssistant isOpen={showAIAssistant} onClose={() => setShowAIAssistant(false)} userData={userData} researchResult={currentResearch} extractionResult={currentExtraction} gapAnalysisResult={currentGapAnalysis} roadmapResult={roadmapResult} />
+      </>
+    )
   }
 
   if (screen === 'module2') {
     if (extractionInFlight) {
-      return <LoadingSpinner title="Analyzing requirements." description={`${userData.targetJob} · ${userData.noSpecificCompany ? 'General market' : userData.targetCompany}`} steps={['Loading job postings', 'Processing with AI', 'Extracting skills', 'Normalizing requirements']} currentStep={2} />
+      return (
+        <>
+          <LoadingSpinner title="Analyzing requirements." description={`${userData.targetJob} · ${userData.noSpecificCompany ? 'General market' : userData.targetCompany}`} steps={['Loading job postings', 'Processing with AI', 'Extracting skills', 'Normalizing requirements']} currentStep={2} />
+          <FloatingAIButton onClick={() => setShowAIAssistant(true)} />
+          <AIAssistant isOpen={showAIAssistant} onClose={() => setShowAIAssistant(false)} userData={userData} researchResult={currentResearch} extractionResult={currentExtraction} gapAnalysisResult={currentGapAnalysis} roadmapResult={roadmapResult} />
+        </>
+      )
     }
-    return <Module2Page targetJob={userData.targetJob} targetCompany={userData.noSpecificCompany ? '' : userData.targetCompany} researchCount={currentResearch?.relevant_jobs ?? 0} result={currentExtraction} error={extractionError} onRetry={startExtraction} onHome={() => navigate('home', 'back')} onResearch={() => navigate('research')} />
+    return (
+      <>
+        <Module2Page targetJob={userData.targetJob} targetCompany={userData.noSpecificCompany ? '' : userData.targetCompany} researchCount={currentResearch?.relevant_jobs ?? 0} userSkills={userData.skills} result={currentExtraction} error={extractionError} onRetry={startExtraction} onHome={() => navigate('home', 'back')} onResearch={() => navigate('research')} />
+        <FloatingAIButton onClick={() => setShowAIAssistant(true)} />
+        <AIAssistant isOpen={showAIAssistant} onClose={() => setShowAIAssistant(false)} userData={userData} researchResult={currentResearch} extractionResult={currentExtraction} gapAnalysisResult={currentGapAnalysis} roadmapResult={roadmapResult} />
+      </>
+    )
   }
 
   if (screen === 'module3') {
-    return <Module3Page targetJob={userData.targetJob} targetCompany={userData.noSpecificCompany ? '' : userData.targetCompany} userSkills={userData.skills} result={currentGapAnalysis} error={gapAnalysisError} onHome={() => navigate('home', 'back')} onRoadmap={() => { performRoadmapGeneration(); }} />
+    return (
+      <>
+        <Module3Page targetJob={userData.targetJob} targetCompany={userData.noSpecificCompany ? '' : userData.targetCompany} userSkills={userData.skills} resumeName={userData.resume?.name ?? null} resumeAnalysis={resumeAnalysis} resumeAnalysisError={resumeAnalysisError} resumeAnalysisInFlight={resumeAnalysisInFlight} interviewSession={interviewSession} interviewInFlight={interviewInFlight} result={currentGapAnalysis} error={gapAnalysisError} onHome={() => navigate('home', 'back')} onAnalyze={performGapAnalysis} onAnalyzeResume={performResumeAnalysis} onRoadmap={performRoadmapGeneration} onStartInterview={startInterview} onUpdateInterview={setInterviewSession} />
+        <FloatingAIButton onClick={() => setShowAIAssistant(true)} />
+        <AIAssistant isOpen={showAIAssistant} onClose={() => setShowAIAssistant(false)} userData={userData} researchResult={currentResearch} extractionResult={currentExtraction} gapAnalysisResult={currentGapAnalysis} roadmapResult={roadmapResult} />
+      </>
+    )
   }
 
   if (screen === 'module4') {
-    return <Module4Page targetJob={userData.targetJob} targetCompany={userData.noSpecificCompany ? '' : userData.targetCompany} result={roadmapResult} onHome={() => navigate('home', 'back')} />
+    return (
+      <>
+        <Module4Page targetJob={userData.targetJob} targetCompany={userData.noSpecificCompany ? '' : userData.targetCompany} result={roadmapResult} onHome={() => navigate('home', 'back')} />
+        <FloatingAIButton onClick={() => setShowAIAssistant(true)} />
+        <AIAssistant isOpen={showAIAssistant} onClose={() => setShowAIAssistant(false)} userData={userData} researchResult={currentResearch} extractionResult={currentExtraction} gapAnalysisResult={currentGapAnalysis} roadmapResult={roadmapResult} />
+      </>
+    )
   }
+
 
   const step = STEPS.indexOf(screen) + 1
   const animClass = direction === 'forward' ? 'slide-in-forward' : 'slide-in-back'
@@ -370,10 +503,10 @@ export default function App() {
       {screen === 'step1' && <Step01Name userData={userData} updateData={updateData} onNext={goNext} />}
       {screen === 'step2' && <Step02Education userData={userData} updateData={updateData} onNext={goNext} />}
       {screen === 'step3' && <Step03Experience userData={userData} updateData={updateData} onNext={goNext} />}
-      {screen === 'step4' && <Step04Skills userData={userData} updateData={updateData} onNext={goNext} />}
-      {screen === 'step5' && <Step05TargetJob userData={userData} updateData={updateData} onNext={goNext} />}
-      {screen === 'step6' && <Step06TargetCompany userData={userData} updateData={updateData} onNext={goNext} />}
-      {screen === 'step7' && <Step07Resume userData={userData} updateData={updateData} onNext={goNext} />}
+      {screen === 'step4' && <Step05TargetJob userData={userData} updateData={updateData} onNext={goNext} />}
+      {screen === 'step5' && <Step04Skills userData={userData} updateData={updateData} onNext={goNext} />}
+      {screen === 'step6' && <Step07Resume userData={userData} updateData={updateData} onNext={goNext} />}
+      {screen === 'step7' && <Step07Preferences userData={userData} updateData={updateData} onNext={goNext} />}
     </OnboardingLayout>
   )
 }

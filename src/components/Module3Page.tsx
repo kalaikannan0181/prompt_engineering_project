@@ -1,13 +1,26 @@
 import { SkillComparison, Module3Response } from '../module3/gap-analysis'
+import { ResumeAnalysisResponse } from '../module3/resume-analysis'
+import { InterviewSession, getInterviewQuestion, evaluateAnswer } from '../module3/interview-bot'
+import { useState } from 'react'
 
 interface Props {
   targetJob: string
   targetCompany: string
   userSkills: string[]
+  resumeName: string | null
+  resumeAnalysis: ResumeAnalysisResponse | null
+  resumeAnalysisError: string | null
+  resumeAnalysisInFlight: boolean
+  interviewSession: InterviewSession | null
+  interviewInFlight: boolean
   result: Module3Response | null
   error: string | null
   onHome: () => void
+  onAnalyze: () => void
+  onAnalyzeResume: () => void
   onRoadmap: () => void
+  onStartInterview: () => void
+  onUpdateInterview: (session: InterviewSession) => void
 }
 
 function SkillRow({ skill, onViewEvidence }: { skill: SkillComparison; onViewEvidence: (skill: SkillComparison) => void }) {
@@ -42,7 +55,28 @@ function SkillRow({ skill, onViewEvidence }: { skill: SkillComparison; onViewEvi
   )
 }
 
-export default function Module3Page({ targetJob, targetCompany, userSkills, result, error, onHome, onRoadmap }: Props) {
+export default function Module3Page({ targetJob, targetCompany, userSkills, resumeName, resumeAnalysis, resumeAnalysisError, resumeAnalysisInFlight, interviewSession, interviewInFlight, result, error, onHome, onAnalyze, onAnalyzeResume, onRoadmap, onStartInterview, onUpdateInterview }: Props) {
+  const [userAnswer, setUserAnswer] = useState('')
+  const [answerInFlight, setAnswerInFlight] = useState(false)
+  const [feedback, setFeedback] = useState<{ feedback: string; score: number } | null>(null)
+
+  const submitAnswer = async () => {
+    if (!userAnswer.trim() || !interviewSession || answerInFlight) return
+    setAnswerInFlight(true)
+    try {
+      const evaluation = await evaluateAnswer(userAnswer, interviewSession, '')
+      setFeedback({ feedback: evaluation.feedback, score: evaluation.score })
+      const newMessages = [...interviewSession.messages]
+      newMessages.push({ id: String(newMessages.length + 1), role: 'user', content: userAnswer, timestamp: new Date().toISOString() })
+      newMessages.push({ id: String(newMessages.length + 1), role: 'bot', content: evaluation.nextQuestion, timestamp: new Date().toISOString() })
+      onUpdateInterview({ ...interviewSession, messages: newMessages })
+      setUserAnswer('')
+    } catch (error) {
+      console.error('Interview error:', error)
+    } finally {
+      setAnswerInFlight(false)
+    }
+  }
   if (!result) {
     return (
       <div className="min-h-screen bg-[#050505] text-[#F5F5F5] flex items-center justify-center px-6 fade-in">
@@ -61,6 +95,38 @@ export default function Module3Page({ targetJob, targetCompany, userSkills, resu
             {targetJob || 'Current target'} · {targetCompany || 'General market'}
           </p>
 
+          <section className="border border-[#211B0B] p-7 mt-12">
+            <p className="text-[#D4AF37] text-[10px] tracking-[0.5em] uppercase mb-4">My Profile & Resume</p>
+            <p className="text-[#F5F5F5] text-sm">{userSkills.length} current skills recorded</p>
+            <p className="text-[#9A9A9A] text-sm mt-2">{resumeName ? `Resume uploaded: ${resumeName}` : 'No resume uploaded yet.'}</p>
+            {resumeName && !resumeAnalysis && <button onClick={onAnalyzeResume} disabled={resumeAnalysisInFlight} className="mt-5 px-5 py-3 bg-[#D4AF37] text-[#050505] text-[10px] tracking-[0.2em] uppercase font-bold disabled:opacity-50">{resumeAnalysisInFlight ? 'Analyzing Resume...' : 'Analyze Resume →'}</button>}
+            {resumeAnalysisError && <p className="text-[#F44336] text-xs mt-4">Resume analysis unavailable: {resumeAnalysisError}</p>}
+            {resumeAnalysis && <div className="mt-5 grid grid-cols-2 gap-3"><div><p className="text-[#666] text-[10px] uppercase tracking-wide">ATS readiness</p><p className="text-[#D4AF37] text-xl font-bold">{resumeAnalysis.ats_readiness}%</p></div><div><p className="text-[#666] text-[10px] uppercase tracking-wide">Role alignment</p><p className="text-[#D4AF37] text-xl font-bold">{resumeAnalysis.role_alignment}%</p></div></div>}
+                      {resumeName && !resumeAnalysis && <button onClick={onAnalyzeResume} disabled={resumeAnalysisInFlight} className="mt-5 px-5 py-3 bg-[#D4AF37] text-[#050505] text-[10px] tracking-[0.2em] uppercase font-bold disabled:opacity-50">{resumeAnalysisInFlight ? 'Analyzing Resume...' : 'Analyze Resume →'}</button>}
+                      {resumeAnalysisError && <p className="text-[#F44336] text-xs mt-4">Resume analysis unavailable: {resumeAnalysisError}</p>}
+                      {resumeAnalysis && (
+                        <div className="mt-5">
+                          <div className="grid grid-cols-2 gap-3 mb-5">
+                            <div><p className="text-[#666] text-[10px] uppercase tracking-wide">ATS readiness</p><p className="text-[#D4AF37] text-xl font-bold">{resumeAnalysis.ats_readiness}%</p></div>
+                            <div><p className="text-[#666] text-[10px] uppercase tracking-wide">Role alignment</p><p className="text-[#D4AF37] text-xl font-bold">{resumeAnalysis.role_alignment}%</p></div>
+                          </div>
+                          {resumeAnalysis.explicit_skills && resumeAnalysis.explicit_skills.length > 0 && (
+                            <div className="mt-4 pt-4 border-t border-[#211B0B]">
+                              <p className="text-[#9A9A9A] text-[10px] uppercase tracking-wide mb-2">Your Skills on Resume</p>
+                              <div className="flex flex-wrap gap-2">{resumeAnalysis.explicit_skills.map((skill, i) => <span key={i} className="px-2 py-1 bg-[#1f1a0c] text-[#D4AF37] text-xs rounded">{skill}</span>)}</div>
+                            </div>
+                          )}
+                          {resumeAnalysis.missing_market_skills && resumeAnalysis.missing_market_skills.length > 0 && (
+                            <div className="mt-4 pt-4 border-t border-[#211B0B]">
+                              <p className="text-[#9A9A9A] text-[10px] uppercase tracking-wide mb-2">Skills to Add</p>
+                              <div className="flex flex-wrap gap-2">{resumeAnalysis.missing_market_skills.slice(0, 5).map((skill, i) => <span key={i} className="px-2 py-1 bg-[#2a1f0c] text-[#FF9800] text-xs rounded">{skill}</span>)}</div>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                      {resumeAnalysis && !interviewSession && <button onClick={onStartInterview} disabled={interviewInFlight} className="mt-5 w-full px-5 py-3 bg-[#D4AF37] text-[#050505] text-[10px] tracking-[0.2em] uppercase font-bold disabled:opacity-50">{interviewInFlight ? 'Starting Interview...' : 'Start Interview Practice →'}</button>}
+          </section>
+
           {error ? (
             <div className="border border-[#4a2418] p-6 mt-12">
               <p>We couldn't analyze your skill gap right now.</p>
@@ -75,7 +141,7 @@ export default function Module3Page({ targetJob, targetCompany, userSkills, resu
                 ✓ Your skills: {userSkills.length} skills
               </p>
               <button
-                onClick={onRoadmap}
+                onClick={onAnalyze}
                 className="mt-6 px-6 py-3 bg-[#D4AF37] text-[#050505] text-[10px] tracking-[0.25em] uppercase font-bold"
               >
                 Analyze Now
@@ -107,6 +173,7 @@ export default function Module3Page({ targetJob, targetCompany, userSkills, resu
         <p className="text-[#9A9A9A] mt-4">
           {targetCompany || 'General market'} · {result.user_skill_count} your skills vs {result.market_skill_count} market requirements
         </p>
+        <p className="text-[#666] text-xs mt-3">Profile: {userSkills.length} skills · Resume: {resumeName ? resumeName : 'not uploaded'}</p>
 
         {/* Score Card */}
         <section className="mt-14 border border-[#1f1a0c] p-9">
@@ -189,6 +256,53 @@ export default function Module3Page({ targetJob, targetCompany, userSkills, resu
                 <SkillRow key={skill.skill} skill={skill} onViewEvidence={() => {}} />
               ))}
             </div>
+          </section>
+        )}
+
+
+        {/* Interview Bot */}
+        {interviewSession && (
+          <section className="mt-16 border border-[#1f1a0c] p-9">
+                      <p className="text-[#D4AF37] text-[10px] tracking-[0.5em] uppercase mb-5">Interview Practice</p>
+                      <h2 className="text-2xl font-bold mb-8">Mock Interview - {targetJob}</h2>
+
+                      <div className="space-y-6">
+                        {interviewSession.messages.map((msg) => (
+                          <div key={msg.id} className={`p-5 rounded ${msg.role === 'bot' ? 'bg-[#1f1a0c] border border-[#211B0B]' : 'bg-[#0a0a0a] border-l-4 border-[#D4AF37]'}`}>
+                            <p className="text-[#D4AF37] text-xs uppercase tracking-wide mb-2">{msg.role === 'bot' ? 'Interviewer' : 'Your Answer'}</p>
+                            <p className="text-[#F5F5F5] text-sm leading-relaxed">{msg.content}</p>
+                          </div>
+                        ))}
+
+                        {feedback && (
+                          <div className="p-5 bg-[#1a1a1a] border border-[#211B0B] rounded">
+                            <div className="flex items-center justify-between mb-3">
+                              <p className="text-[#D4AF37] text-xs uppercase tracking-wide">Feedback</p>
+                              <span className="text-[#4CAF50] text-lg font-bold">{feedback.score}%</span>
+                            </div>
+                            <p className="text-[#F5F5F5] text-sm">{feedback.feedback}</p>
+                          </div>
+                        )}
+
+                        {interviewSession.messages.length > 0 && interviewSession.messages[interviewSession.messages.length - 1].role === 'bot' && (
+                          <div className="space-y-3">
+                            <textarea
+                              value={userAnswer}
+                              onChange={(e) => setUserAnswer(e.target.value)}
+                              placeholder="Your response..."
+                              className="w-full p-4 bg-[#0a0a0a] text-[#F5F5F5] border border-[#211B0B] rounded focus:outline-none focus:border-[#D4AF37]"
+                              rows={3}
+                            />
+                            <button
+                              onClick={submitAnswer}
+                              disabled={!userAnswer.trim() || answerInFlight}
+                              className="w-full px-5 py-3 bg-[#D4AF37] text-[#050505] text-[10px] tracking-[0.2em] uppercase font-bold disabled:opacity-50"
+                            >
+                              {answerInFlight ? 'Evaluating...' : 'Submit Answer →'}
+                            </button>
+                          </div>
+                        )}
+                      </div>
           </section>
         )}
 

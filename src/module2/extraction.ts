@@ -106,6 +106,13 @@ export interface Module2Response {
   jobs: Module2Job[]
 }
 
+export class ExtractionError extends Error {
+  constructor(public code: 'groq-request-failed' | 'no-extracted-results', message: string) {
+    super(message)
+    this.name = 'ExtractionError'
+  }
+}
+
 interface SourceJob {
   job_id: string
   title: string
@@ -204,11 +211,11 @@ async function extractOne(job: SourceJob, apiKey: string, model: string): Promis
       await new Promise(resolve => setTimeout(resolve, waitMs))
       continue
     }
-    if (!response.ok) throw new Error(`Groq request failed with ${response.status}: ${responseText.slice(0, 300)}`)
+    if (!response.ok) throw new ExtractionError('groq-request-failed', `Groq request failed with ${response.status}: ${responseText.slice(0, 300)}`)
     console.log('[SkillGap Module 2] Groq response received')
     const payload = JSON.parse(responseText) as { choices?: Array<{ message?: { content?: string } }> }
     const content = payload.choices?.[0]?.message?.content
-    if (!content) throw new Error('Groq returned no extraction content')
+    if (!content) throw new ExtractionError('groq-request-failed', 'Groq returned no extraction content')
     return parseJobResponse(JSON.parse(content), job)
   }
   throw new Error('Groq extraction retry limit reached')
@@ -295,6 +302,9 @@ export async function extractRequirements(request: Module2Request, apiKey: strin
       console.error('[SkillGap Module 2] Batch extraction failed:', error instanceof Error ? error.message : error)
       extractedJobs.push(...sourceJobs.slice(index, index + BATCH_SIZE).map(job => ({ job_id: job.job_id, title: job.title, company: job.company, source_url: job.source_url, source_domain: job.source_domain, status: 'extraction_failed' as const, skills: [], soft_skills: [], education: [], experience: [], certifications: [], responsibilities: [] })))
     }
+  }
+  if (!extractedJobs.some(job => job.status === 'extracted')) {
+    throw new ExtractionError('no-extracted-results', 'Groq could not extract requirements from any researched posting')
   }
   const allSkills = aggregate(extractedJobs, 'skills')
   const softSkills = aggregate(extractedJobs, 'soft_skills')

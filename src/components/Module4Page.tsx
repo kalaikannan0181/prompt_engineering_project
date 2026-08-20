@@ -1,4 +1,6 @@
+import { useEffect, useState } from 'react'
 import { Module4Response, RoadmapPhase } from '../module4/roadmap'
+import { LearningResource } from '../module4/resources'
 
 interface Props {
   targetJob: string
@@ -7,10 +9,8 @@ interface Props {
   onHome: () => void
 }
 
-function PhaseCard({ phase, index, total }: { phase: RoadmapPhase; index: number; total: number }) {
+function PhaseCard({ phase, completedSkills, onToggleSkill }: { phase: RoadmapPhase; completedSkills: Set<string>; onToggleSkill: (skill: string) => void }) {
   const priorityColor = phase.priority === 'critical' ? 'text-[#F44336]' : phase.priority === 'high' ? 'text-[#FF9800]' : 'text-[#4CAF50]'
-  const progressPercent = (index / total) * 100
-
   return (
     <div className="border border-[#1f1a0c] p-7 md:p-9 mb-6">
       <div className="flex items-start justify-between gap-4 mb-6">
@@ -28,9 +28,9 @@ function PhaseCard({ phase, index, total }: { phase: RoadmapPhase; index: number
         <p className="text-[#D4AF37] text-[10px] tracking-[0.5em] uppercase mb-3">Key Skills</p>
         <div className="flex flex-wrap gap-2">
           {phase.skills.map(skill => (
-            <span key={skill} className="px-3 py-2 bg-[#151515] text-[#F5F5F5] text-xs rounded">
-              {skill}
-            </span>
+            <button key={skill} onClick={() => onToggleSkill(skill)} className={`px-3 py-2 text-xs border transition-colors ${completedSkills.has(skill) ? 'border-[#D4AF37] text-[#D4AF37] bg-[#D4AF37]/5' : 'border-[#252525] bg-[#151515] text-[#F5F5F5]'}`}>
+              {completedSkills.has(skill) ? '✓ ' : ''}{skill}
+            </button>
           ))}
         </div>
       </div>
@@ -52,6 +52,9 @@ function PhaseCard({ phase, index, total }: { phase: RoadmapPhase; index: number
       <div className="bg-[#0B0B0B] border border-[#1b1b1b] p-5 rounded mb-6">
         <p className="text-[#D4AF37] text-[10px] tracking-[0.5em] uppercase mb-2">Hands-on Project</p>
         <p className="text-[#F5F5F5] font-semibold">{phase.project_suggestion}</p>
+        <button onClick={() => onToggleSkill(`project:${phase.phase}`)} className={`mt-4 text-[10px] tracking-[0.2em] uppercase font-bold ${completedSkills.has(`project:${phase.phase}`) ? 'text-[#4CAF50]' : 'text-[#D4AF37]'}`}>
+          {completedSkills.has(`project:${phase.phase}`) ? '✓ Project completed' : 'Mark project complete'}
+        </button>
       </div>
 
       {/* Stats */}
@@ -78,6 +81,29 @@ function PhaseCard({ phase, index, total }: { phase: RoadmapPhase; index: number
 }
 
 export default function Module4Page({ targetJob, targetCompany, result, onHome }: Props) {
+  const progressKey = `skillgap-roadmap-progress-${result?.analysis_id ?? `${targetJob}-${targetCompany}`}`
+  const [completedSkills, setCompletedSkills] = useState<Set<string>>(() => new Set(JSON.parse(localStorage.getItem(progressKey) || '[]') as string[]))
+  const [resources, setResources] = useState<LearningResource[]>([])
+  const [resourceState, setResourceState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle')
+
+  useEffect(() => {
+    localStorage.setItem(progressKey, JSON.stringify([...completedSkills]))
+  }, [completedSkills, progressKey])
+
+  useEffect(() => {
+    if (!result) return
+    const skills = result.phases.flatMap(phase => phase.skills).filter(Boolean)
+    setResourceState('loading')
+    fetch('/api/module4/resources', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ skills }) })
+      .then(async response => {
+        const data = await response.json()
+        if (!response.ok) throw new Error(data.code || 'resource-search-failed')
+        setResources(Array.isArray(data.resources) ? data.resources : [])
+        setResourceState('ready')
+      })
+      .catch(() => setResourceState('error'))
+  }, [result])
+
   if (!result) {
     return (
       <div className="min-h-screen bg-[#050505] text-[#F5F5F5] flex items-center justify-center px-6 fade-in">
@@ -109,6 +135,16 @@ export default function Module4Page({ targetJob, targetCompany, result, onHome }
   }
 
   const weeks = Math.ceil(result.total_estimated_hours / 20) // Assuming ~20 hours/week
+  const progressItems = [...result.phases.flatMap(phase => [...phase.skills, `project:${phase.phase}`]), ...resources.map(resource => `resource:${resource.url}`)]
+  const completedCount = progressItems.filter(item => completedSkills.has(item)).length
+  const progressPercent = progressItems.length ? Math.round((completedCount / progressItems.length) * 100) : 0
+  const careerReadiness = Math.round((result.overall_readiness * 0.7) + (progressPercent * 0.3))
+  const toggleSkill = (skill: string) => setCompletedSkills(current => {
+    const next = new Set(current)
+    if (next.has(skill)) next.delete(skill)
+    else next.add(skill)
+    return next
+  })
 
   return (
     <div className="min-h-screen bg-[#050505] text-[#F5F5F5] px-6 md:px-16 py-12 fade-in">
@@ -141,6 +177,11 @@ export default function Module4Page({ targetJob, targetCompany, result, onHome }
               <p className="text-[#9A9A9A] text-xs mt-2">~{weeks} weeks @ 20h/week</p>
             </div>
             <div className="border border-[#1f1a0c] p-6">
+              <p className="text-[#D4AF37] text-[10px] tracking-[0.5em] uppercase mb-2">Learning Progress</p>
+              <p className="text-3xl font-bold text-[#D4AF37]">{progressPercent}%</p>
+              <p className="text-[#9A9A9A] text-xs mt-2">{completedCount} of {progressItems.length} items complete</p>
+            </div>
+            <div className="border border-[#1f1a0c] p-6">
               <p className="text-[#D4AF37] text-[10px] tracking-[0.5em] uppercase mb-2">Learning Phases</p>
               <p className="text-4xl font-bold">{result.phases.length}</p>
               <p className="text-[#9A9A9A] text-xs mt-2">Structured progression</p>
@@ -156,14 +197,27 @@ export default function Module4Page({ targetJob, targetCompany, result, onHome }
               <p className="text-[#9A9A9A] text-xs mt-2">Achievable timeline</p>
             </div>
           </div>
+          <div className="border border-[#1f1a0c] p-6 max-w-sm">
+            <p className="text-[#D4AF37] text-[10px] tracking-[0.5em] uppercase mb-2">Career Readiness</p>
+            <p className="text-4xl font-bold text-[#D4AF37]">{careerReadiness}%</p>
+            <p className="text-[#9A9A9A] text-xs mt-2">70% market match + 30% completed learning</p>
+          </div>
         </section>
 
         {/* Roadmap phases */}
         <section className="mb-16">
           <p className="text-[#D4AF37] text-[10px] tracking-[0.5em] uppercase mb-8">Your Personalized Roadmap</p>
-          {result.phases.map((phase, index) => (
-            <PhaseCard key={phase.phase} phase={phase} index={index} total={result.phases.length} />
+          {result.phases.map(phase => (
+            <PhaseCard key={phase.phase} phase={phase} completedSkills={completedSkills} onToggleSkill={toggleSkill} />
           ))}
+        </section>
+
+        <section className="mb-16">
+          <p className="text-[#D4AF37] text-[10px] tracking-[0.5em] uppercase mb-8">Live Learning Resources</p>
+          {resourceState === 'loading' && <p className="text-[#9A9A9A] text-sm">Finding current tutorials and documentation for your roadmap skills...</p>}
+          {resourceState === 'error' && <p className="text-[#9A9A9A] text-sm border border-[#4a2418] p-6">Live learning resources are temporarily unavailable. No links were generated.</p>}
+          {resourceState === 'ready' && resources.length === 0 && <p className="text-[#9A9A9A] text-sm">No current learning resources were found.</p>}
+          {resources.length > 0 && <div className="border-y border-[#151515] divide-y divide-[#151515]">{resources.map(resource => { const key = `resource:${resource.url}`; const completed = completedSkills.has(key); return <div key={resource.url} className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 py-5"><div><p className="text-[#F5F5F5] text-sm">{resource.title}</p><p className="text-[#666] text-[10px] uppercase tracking-[0.18em] mt-2">{resource.skill} · {resource.source_type} · fetched {new Date(resource.fetched_at).toLocaleString()}</p><a href={resource.url} target="_blank" rel="noreferrer" className="inline-block text-[#D4AF37] text-[10px] tracking-[0.2em] uppercase mt-3">Open resource →</a></div><button onClick={() => toggleSkill(key)} className={`text-[10px] tracking-[0.2em] uppercase font-bold ${completed ? 'text-[#4CAF50]' : 'text-[#D4AF37]'}`}>{completed ? '✓ Completed' : 'Mark complete'}</button></div> })}</div>}
         </section>
 
         {/* CTA */}

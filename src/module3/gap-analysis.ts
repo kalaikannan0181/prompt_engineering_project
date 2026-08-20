@@ -219,6 +219,22 @@ export function analyzeSkillGap(request: GapAnalysisRequest): GapAnalysisSummary
   const gapCount = comparisons.filter(c => c.status === 'gap').length
   const totalSkills = comparisons.length
 
+  if (totalSkills === 0) {
+    return {
+      overall_match_score: 0,
+      match_count: 0,
+      partial_gap_count: 0,
+      gap_count: 0,
+      total_required_skills: 0,
+      readiness_level: 'novice',
+      critical_gaps: [],
+      high_priority_gaps: [],
+      strong_skills: [],
+      partial_skills: [],
+      missing_skills: [],
+    }
+  }
+
   const matchScore = (matchCount / totalSkills) * 100
   const partialScore = (partialCount / totalSkills) * 25
   const overallScore = Math.round(matchScore + partialScore)

@@ -103,6 +103,23 @@ export default function Step03Experience({ userData, updateData, onNext }: Props
         </div>
       )}
 
+      <div className="mt-8 space-y-5">
+        <input
+          type="text"
+          value={userData.currentYear}
+          onChange={event => updateData({ currentYear: event.target.value })}
+          placeholder="Current year / career stage (optional)"
+          className="w-full bg-transparent border-b border-[#332A12] focus:border-[#D4AF37] outline-none text-[#F5F5F5] text-base py-3 placeholder:text-[#333] transition-colors duration-300"
+        />
+        <textarea
+          value={userData.internshipsProjects}
+          onChange={event => updateData({ internshipsProjects: event.target.value })}
+          placeholder="Internships or projects (optional)"
+          rows={2}
+          className="w-full resize-none bg-transparent border-b border-[#332A12] focus:border-[#D4AF37] outline-none text-[#F5F5F5] text-base py-3 placeholder:text-[#333] transition-colors duration-300"
+        />
+      </div>
+
       {error && <p className="mt-4 text-[#D4AF37] text-xs tracking-widest uppercase">{error}</p>}
 
       <button
