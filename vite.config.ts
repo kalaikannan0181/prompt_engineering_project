@@ -25,7 +25,7 @@ export default defineConfig(({ mode }) => {
       react(),
       tailwindcss(),
       module1Api(env.SERPER_API_KEY),
-      module2Api(env.GROQ_API_KEY),
+      module2Api(env.GROQ_API_KEY, env.GROQ_MODEL),
       figmaSiteConfiguration(siteConfiguration),
       figmaErrorOverlayReplay(),
       figmaReactRefreshBoundaryFallback(),
@@ -122,7 +122,7 @@ function module1Api(apiKey: string | undefined): Plugin {
   }
 }
 
-function module2Api(apiKey: string | undefined): Plugin {
+function module2Api(apiKey: string | undefined, model: string | undefined): Plugin {
   return {
     name: 'skillgap-module2-api',
     configureServer(server) {
@@ -149,7 +149,7 @@ function module2Api(apiKey: string | undefined): Plugin {
             return
           }
           console.log('[SkillGap Module 2] Jobs received:', body.jobs.length)
-          const result = await extractRequirements(body, apiKey)
+          const result = await extractRequirements(body, apiKey, model)
           res.setHeader('Content-Type', 'application/json')
           res.end(JSON.stringify(result))
         } catch (error) {

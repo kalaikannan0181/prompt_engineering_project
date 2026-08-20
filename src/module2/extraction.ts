@@ -132,13 +132,13 @@ function parseJobResponse(raw: unknown, job: SourceJob): Module2Job {
   }
 }
 
-async function extractBatch(batch: SourceJob[], apiKey: string): Promise<Module2Job[]> {
+async function extractBatch(batch: SourceJob[], apiKey: string, model: string): Promise<Module2Job[]> {
   return Promise.all(batch.map(async job => {
     const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
       body: JSON.stringify({
-        model: 'llama-3.3-70b-versatile',
+        model,
         temperature: 0,
         response_format: { type: 'json_object' },
         messages: [
@@ -177,12 +177,12 @@ function aggregate(jobs: Module2Job[], field: keyof Pick<Module2Job, 'skills' | 
   return [...groups.values()].map(item => ({ ...item, total_jobs: jobs.length, frequency: jobs.length ? Number(((item.job_count / jobs.length) * 100).toFixed(1)) : 0 })).sort((a, b) => b.frequency - a.frequency)
 }
 
-export async function extractRequirements(request: Module2Request, apiKey: string): Promise<Module2Response> {
+export async function extractRequirements(request: Module2Request, apiKey: string, model = 'openai/gpt-oss-20b'): Promise<Module2Response> {
   const sourceJobs: SourceJob[] = request.jobs.map((job, index) => ({ ...job, job_id: job.job_id || `job_${String(index + 1).padStart(3, '0')}` }))
   const extractedJobs: Module2Job[] = []
   for (let index = 0; index < sourceJobs.length; index += BATCH_SIZE) {
     try {
-      extractedJobs.push(...await extractBatch(sourceJobs.slice(index, index + BATCH_SIZE), apiKey))
+      extractedJobs.push(...await extractBatch(sourceJobs.slice(index, index + BATCH_SIZE), apiKey, model))
     } catch (error) {
       console.error('[SkillGap Module 2] Batch extraction failed:', error instanceof Error ? error.message : error)
       extractedJobs.push(...sourceJobs.slice(index, index + BATCH_SIZE).map(job => ({ job_id: job.job_id, title: job.title, company: job.company, source_url: job.source_url, source_domain: job.source_domain, status: 'extraction_failed' as const, skills: [], soft_skills: [], education: [], experience: [], certifications: [], responsibilities: [] })))
