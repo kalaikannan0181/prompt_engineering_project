@@ -1,0 +1,212 @@
+import { SkillComparison, Module3Response } from '../module3/gap-analysis'
+
+interface Props {
+  targetJob: string
+  targetCompany: string
+  userSkills: string[]
+  result: Module3Response | null
+  error: string | null
+  onHome: () => void
+  onRoadmap: () => void
+}
+
+function SkillRow({ skill, onViewEvidence }: { skill: SkillComparison; onViewEvidence: (skill: SkillComparison) => void }) {
+  const statusColor = skill.status === 'match' ? 'text-[#4CAF50]' : skill.status === 'partial_gap' ? 'text-[#FF9800]' : 'text-[#F44336]'
+  const statusIcon = skill.status === 'match' ? '✓' : skill.status === 'partial_gap' ? '⚠' : '✗'
+
+  return (
+    <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 py-5 border-b border-[#151515] last:border-0">
+      <div className="flex-1">
+        <div className="flex items-center gap-3">
+          <span className={`text-lg font-bold ${statusColor}`}>{statusIcon}</span>
+          <div>
+            <p className="text-[#F5F5F5] text-sm font-semibold">{skill.skill}</p>
+            <p className="text-[#9A9A9A] text-xs mt-1">
+              {skill.user_has ? `You: ${skill.user_level} · ` : 'You: Not yet · '}
+              Market: {skill.market_demand} (
+              {skill.market_frequency}%)
+            </p>
+          </div>
+        </div>
+      </div>
+      <div className="flex items-center gap-4 shrink-0">
+        <span className={`text-xs font-bold uppercase tracking-wide ${statusColor}`}>{skill.status.replace('_', ' ')}</span>
+        <button
+          onClick={() => onViewEvidence(skill)}
+          className="text-[#D4AF37] text-xs uppercase tracking-[0.2em] hover:text-[#F5D76E]"
+        >
+          Details →
+        </button>
+      </div>
+    </div>
+  )
+}
+
+export default function Module3Page({ targetJob, targetCompany, userSkills, result, error, onHome, onRoadmap }: Props) {
+  if (!result) {
+    return (
+      <div className="min-h-screen bg-[#050505] text-[#F5F5F5] flex items-center justify-center px-6 fade-in">
+        <main className="w-full max-w-xl">
+          <button onClick={onHome} className="text-[#D4AF37] text-[10px] tracking-[0.2em] uppercase mb-16">
+            ← Home
+          </button>
+          <p className="text-sm font-bold tracking-[0.3em] uppercase mb-12">
+            Skill<span className="text-[#D4AF37]">Gap</span>
+          </p>
+          <p className="text-[#D4AF37] text-[10px] tracking-[0.5em] uppercase mb-6">Module 03 / Skill Gap Analysis</p>
+          <h1 className="text-4xl md:text-5xl font-bold uppercase tracking-[0.06em] leading-tight">
+            Your Skill <span className="text-[#D4AF37]">Gap</span>
+          </h1>
+          <p className="text-[#9A9A9A] mt-5">
+            {targetJob || 'Current target'} · {targetCompany || 'General market'}
+          </p>
+
+          {error ? (
+            <div className="border border-[#4a2418] p-6 mt-12">
+              <p>We couldn't analyze your skill gap right now.</p>
+              <p className="text-[#9A9A9A] text-sm mt-3">Error: {error}</p>
+            </div>
+          ) : (
+            <div className="border border-[#211B0B] p-7 mt-12">
+              <p className="text-[#F5F5F5] font-semibold">Ready to analyze your skill gap?</p>
+              <p className="text-[#9A9A9A] text-sm leading-relaxed mt-3">
+                ✓ Market requirements loaded
+                <br />
+                ✓ Your skills: {userSkills.length} skills
+              </p>
+              <button
+                onClick={onRoadmap}
+                className="mt-6 px-6 py-3 bg-[#D4AF37] text-[#050505] text-[10px] tracking-[0.25em] uppercase font-bold"
+              >
+                Analyze Now
+              </button>
+            </div>
+          )}
+        </main>
+      </div>
+    )
+  }
+
+  return (
+    <div className="min-h-screen bg-[#050505] text-[#F5F5F5] px-6 md:px-16 py-12 fade-in">
+      <header className="max-w-6xl mx-auto flex items-center justify-between border-b border-[#151515] pb-6">
+        <div>
+          <button onClick={onHome} className="text-[#D4AF37] text-[10px] tracking-[0.2em] uppercase mb-4">
+            ← Home
+          </button>
+          <span className="text-sm font-bold tracking-[0.3em] uppercase">
+            Skill<span className="text-[#D4AF37]">Gap</span>
+          </span>
+        </div>
+        <span className="text-[#9A9A9A] text-[10px] tracking-[0.3em] uppercase">Module 03 / Skill Gap</span>
+      </header>
+
+      <main className="max-w-6xl mx-auto py-16">
+        <p className="text-[#D4AF37] text-[10px] tracking-[0.5em] uppercase mb-5">Skill Gap Analysis</p>
+        <h1 className="text-4xl md:text-6xl font-bold uppercase tracking-[0.06em] leading-tight">{targetJob}</h1>
+        <p className="text-[#9A9A9A] mt-4">
+          {targetCompany || 'General market'} · {result.user_skill_count} your skills vs {result.market_skill_count} market requirements
+        </p>
+
+        {/* Score Card */}
+        <section className="mt-14 border border-[#1f1a0c] p-9">
+          <div className="grid md:grid-cols-2 gap-8">
+            <div>
+              <p className="text-[#D4AF37] text-[10px] tracking-[0.5em] uppercase mb-6">Overall Match Score</p>
+              <div className="flex items-baseline gap-3">
+                <span className="text-6xl md:text-7xl font-bold text-[#D4AF37]">{result.summary.overall_match_score}</span>
+                <span className="text-2xl text-[#9A9A9A]">/ 100</span>
+              </div>
+              <p className="text-[#9A9A9A] text-sm mt-4 leading-relaxed">
+                You are <span className="text-[#D4AF37] font-semibold">{result.summary.readiness_level}</span> ready for this role.
+              </p>
+            </div>
+
+            <div>
+              <p className="text-[#D4AF37] text-[10px] tracking-[0.5em] uppercase mb-6">Skills Breakdown</p>
+              <div className="space-y-3">
+                <div className="flex justify-between">
+                  <span className="text-[#F5F5F5]">Strong Skills</span>
+                  <span className="text-[#4CAF50] font-bold">{result.summary.match_count}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[#F5F5F5]">Partial Skills</span>
+                  <span className="text-[#FF9800] font-bold">{result.summary.partial_gap_count}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[#F5F5F5]">Missing Skills</span>
+                  <span className="text-[#F44336] font-bold">{result.summary.gap_count}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Critical Gaps */}
+        {result.summary.critical_gaps.length > 0 && (
+          <section className="mt-14">
+            <p className="text-[#D4AF37] text-[10px] tracking-[0.5em] uppercase mb-5">Critical Gaps (Learn First)</p>
+            <div className="border-y border-[#151515] divide-y divide-[#151515]">
+              {result.summary.critical_gaps.map((skillName) => {
+                const skill = result.all_comparisons.find(s => s.skill === skillName)
+                return skill ? <SkillRow key={skillName} skill={skill} onViewEvidence={() => {}} /> : null
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* Strong Skills */}
+        {result.summary.strong_skills.length > 0 && (
+          <section className="mt-14">
+            <p className="text-[#D4AF37] text-[10px] tracking-[0.5em] uppercase mb-5">Your Strong Skills</p>
+            <div className="border-y border-[#151515] divide-y divide-[#151515]">
+              {result.summary.strong_skills.map((skill) => (
+                <SkillRow key={skill.skill} skill={skill} onViewEvidence={() => {}} />
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* High Priority Gaps */}
+        {result.summary.high_priority_gaps.length > 0 && (
+          <section className="mt-14">
+            <p className="text-[#D4AF37] text-[10px] tracking-[0.5em] uppercase mb-5">High Priority Gaps</p>
+            <div className="border-y border-[#151515] divide-y divide-[#151515]">
+              {result.summary.high_priority_gaps.map((skillName) => {
+                const skill = result.all_comparisons.find(s => s.skill === skillName)
+                return skill ? <SkillRow key={skillName} skill={skill} onViewEvidence={() => {}} /> : null
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* Missing Skills */}
+        {result.summary.missing_skills.length > 0 && (
+          <section className="mt-14">
+            <p className="text-[#D4AF37] text-[10px] tracking-[0.5em] uppercase mb-5">All Missing Skills</p>
+            <div className="border-y border-[#151515] divide-y divide-[#151515]">
+              {result.summary.missing_skills.map((skill) => (
+                <SkillRow key={skill.skill} skill={skill} onViewEvidence={() => {}} />
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* Call to Action */}
+        <section className="mt-16 border border-[#1f1a0c] p-9">
+          <p className="text-[#9A9A9A] text-[10px] tracking-[0.3em] uppercase mb-4">Next Step</p>
+          <h2 className="text-2xl font-bold mb-6">Build Your Personalized Roadmap</h2>
+          <p className="text-[#9A9A9A] leading-relaxed mb-8">
+            Get a prioritized learning path tailored to your gaps and the job market.
+          </p>
+          <button
+            onClick={onRoadmap}
+            className="px-8 py-4 bg-[#D4AF37] text-[#050505] text-[10px] tracking-[0.25em] uppercase font-bold"
+          >
+            Generate Roadmap →
+          </button>
+        </section>
+      </main>
+    </div>
+  )
+}

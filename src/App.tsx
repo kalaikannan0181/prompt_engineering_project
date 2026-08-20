@@ -11,8 +11,10 @@ import Step07Resume from './components/steps/Step07Resume'
 import HomePage from './components/HomePage'
 import ResearchPage from './components/ResearchPage'
 import Module2Page from './components/Module2Page'
+import Module3Page from './components/Module3Page'
 import { ResearchResponse } from './module1/research'
 import { Module2Response } from './module2/extraction'
+import { Module3Response, analyzeSkillGap } from './module3/gap-analysis'
 
 // UUID polyfill for browser compatibility
 const generateUUID = (): string => {
@@ -56,6 +58,8 @@ export default function App() {
   const [extractionResult, setExtractionResult] = useState<Module2Response | null>(() => JSON.parse(localStorage.getItem('skillgap-extraction') || 'null') as Module2Response | null)
   const [extractionError, setExtractionError] = useState<string | null>(null)
   const [extractionInFlight, setExtractionInFlight] = useState(false)
+  const [gapAnalysisResult, setGapAnalysisResult] = useState<Module3Response | null>(() => JSON.parse(localStorage.getItem('skillgap-gap-analysis') || 'null') as Module3Response | null)
+  const [gapAnalysisError, setGapAnalysisError] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
   const [userData, setUserData] = useState<UserData>(() => ({
     name: '',
@@ -78,6 +82,7 @@ export default function App() {
   useEffect(() => { localStorage.setItem('skillgap-user', JSON.stringify({ ...userData, experienceProof: null, resume: null })) }, [userData])
   useEffect(() => { if (researchResult) localStorage.setItem('skillgap-research', JSON.stringify(researchResult)) }, [researchResult])
   useEffect(() => { if (extractionResult) localStorage.setItem('skillgap-extraction', JSON.stringify(extractionResult)) }, [extractionResult])
+  useEffect(() => { if (gapAnalysisResult) localStorage.setItem('skillgap-gap-analysis', JSON.stringify(gapAnalysisResult)) }, [gapAnalysisResult])
   useEffect(() => {
     const saved = JSON.parse(localStorage.getItem(`skillgap-analysis-${analysisId}`) || 'null') as { research?: ResearchResponse; extraction?: Module2Response } | null
     if (saved?.research && saved.research.analysis_id === analysisId) setResearchResult(saved.research)
@@ -96,13 +101,14 @@ export default function App() {
   const targetMatches = (targetJob: string, targetCompany: string) => targetJob.trim().toLowerCase() === userData.targetJob.trim().toLowerCase() && targetCompany.trim().toLowerCase() === (userData.noSpecificCompany ? '' : userData.targetCompany.trim().toLowerCase())
   const currentResearch = researchResult && researchResult.analysis_id === analysisId && targetMatches(researchResult.target_job, researchResult.target_company) ? researchResult : null
   const currentExtraction = extractionResult && extractionResult.analysis_id === analysisId && targetMatches(extractionResult.target_job, extractionResult.target_company) ? extractionResult : null
+  const currentGapAnalysis = gapAnalysisResult && gapAnalysisResult.analysis_id === analysisId && targetMatches(gapAnalysisResult.target_job, gapAnalysisResult.target_company) ? gapAnalysisResult : null
   const saveSession = (research: ResearchResponse | null, extraction: Module2Response | null) => localStorage.setItem(`skillgap-analysis-${analysisId}`, JSON.stringify({ research, extraction }))
 
   const moduleStatuses: Record<ModuleKey, ModuleStatus> = {
     module1: currentResearch ? 'completed' : 'available',
     module2: currentExtraction ? 'completed' : 'available',
-    module3: 'locked',
-    module4: 'locked',
+    module3: currentGapAnalysis ? 'completed' : 'available',
+    module4: currentGapAnalysis ? 'available' : 'locked',
   }
 
   const goNext = () => {
@@ -208,6 +214,71 @@ export default function App() {
     }
   }
 
+  const performGapAnalysis = () => {
+    if (!currentExtraction) return
+    setGapAnalysisError(null)
+    setGapAnalysisResult(null)
+    navigate('module3')
+
+    try {
+      const userSkillsNormalized = new Set(userData.skills.map(s => s.toLowerCase().trim()))
+      const allMarketSkills = [
+        ...currentExtraction.technical_skills.map(s => ({ ...s, type: 'technical' })),
+        ...currentExtraction.soft_skills.map(s => ({ ...s, type: 'soft' })),
+        ...currentExtraction.frameworks.map(s => ({ ...s, type: 'framework' })),
+        ...currentExtraction.databases.map(s => ({ ...s, type: 'database' })),
+        ...currentExtraction.cloud.map(s => ({ ...s, type: 'cloud' })),
+      ]
+
+      const comparisons = allMarketSkills.map(ms => ({
+        skill: ms.name,
+        normalized_name: ms.normalized_name,
+        category: ms.category,
+        user_has: Array.from(userSkillsNormalized).some(us => us.includes(ms.normalized_name.toLowerCase()) || ms.normalized_name.toLowerCase().includes(us)),
+        user_level: 'intermediate' as const,
+        market_demand: ms.frequency > 50 ? ('high' as const) : ms.frequency > 25 ? ('medium' as const) : ('low' as const),
+        market_frequency: ms.frequency,
+        status: (Array.from(userSkillsNormalized).some(us => us.includes(ms.normalized_name.toLowerCase())) ? 'match' : ms.frequency > 30 ? 'gap' : 'partial_gap') as const,
+        priority: (ms.frequency > 50 ? 'critical' : ms.frequency > 25 ? 'high' : 'medium') as const,
+        why_needed: `${ms.frequency}% of employers require this skill.`,
+      }))
+
+      const analysis = analyzeSkillGap({
+        analysis_id: analysisId,
+        target_job: userData.targetJob,
+        target_company: userData.noSpecificCompany ? '' : userData.targetCompany,
+        user_skills: userData.skills,
+        market_data: {
+          technical_skills: currentExtraction.technical_skills,
+          soft_skills: currentExtraction.soft_skills,
+          frameworks: currentExtraction.frameworks,
+          libraries: currentExtraction.libraries,
+          databases: currentExtraction.databases,
+          cloud: currentExtraction.cloud,
+          total_jobs: currentExtraction.research.total_jobs,
+        },
+      })
+
+      const result: Module3Response = {
+        success: true,
+        analysis_id: analysisId,
+        target: { job: userData.targetJob, company: userData.targetCompany },
+        target_job: userData.targetJob,
+        target_company: userData.targetCompany,
+        user_skill_count: userData.skills.length,
+        market_skill_count: analysis.total_required_skills,
+        summary: analysis,
+        all_comparisons: comparisons,
+        analysis_date: new Date().toLocaleDateString(),
+        analysis_timestamp: new Date().toISOString(),
+      }
+      setGapAnalysisResult(result)
+    } catch (error) {
+      console.error('[Module 3] Error:', error)
+      setGapAnalysisError('gap-analysis-failed')
+    }
+  }
+
 
 
   if (screen === 'welcome') {
@@ -226,8 +297,12 @@ export default function App() {
     return <Module2Page targetJob={userData.targetJob} targetCompany={userData.noSpecificCompany ? '' : userData.targetCompany} researchCount={currentResearch?.relevant_jobs ?? 0} result={currentExtraction} error={extractionError} onRetry={startExtraction} onHome={() => navigate('home', 'back')} onResearch={() => navigate('research')} />
   }
 
-  if (screen === 'module3' || screen === 'module4') {
-    return <div className="min-h-screen bg-[#050505] text-[#F5F5F5] flex items-center justify-center px-6"><main className="max-w-xl w-full"><button onClick={() => navigate('home', 'back')} className="text-[#D4AF37] text-xs tracking-[0.25em] uppercase mb-16">← Home</button><p className="text-[#D4AF37] text-[10px] tracking-[0.5em] uppercase">{screen === 'module3' ? 'Module 03 / Skill Gap Analysis' : 'Module 04 / Roadmap + Progress'}</p><h1 className="text-4xl md:text-5xl font-bold uppercase mt-6">Module locked<span className="text-[#D4AF37]">.</span></h1><p className="text-[#9A9A9A] mt-5">Complete the previous module to unlock this part of your analysis.</p><button onClick={() => navigate('home', 'back')} className="mt-8 px-6 py-3 bg-[#D4AF37] text-[#050505] text-[10px] tracking-[0.25em] uppercase font-bold">Go To Home</button></main></div>
+  if (screen === 'module3') {
+    return <Module3Page targetJob={userData.targetJob} targetCompany={userData.noSpecificCompany ? '' : userData.targetCompany} userSkills={userData.skills} result={currentGapAnalysis} error={gapAnalysisError} onHome={() => navigate('home', 'back')} onRoadmap={() => { performGapAnalysis(); navigate('module4') }} />
+  }
+
+  if (screen === 'module4') {
+    return <div className="min-h-screen bg-[#050505] text-[#F5F5F5] flex items-center justify-center px-6"><main className="max-w-xl w-full"><button onClick={() => navigate('home', 'back')} className="text-[#D4AF37] text-xs tracking-[0.25em] uppercase mb-16">← Home</button><p className="text-[#D4AF37] text-[10px] tracking-[0.5em] uppercase">Module 04 / Roadmap + Progress</p><h1 className="text-4xl md:text-5xl font-bold uppercase mt-6">Your Roadmap<span className="text-[#D4AF37]">.</span></h1><p className="text-[#9A9A9A] mt-5">Coming soon: Your personalized learning path based on your skill gaps.</p><button onClick={() => navigate('home', 'back')} className="mt-8 px-6 py-3 bg-[#D4AF37] text-[#050505] text-[10px] tracking-[0.25em] uppercase font-bold">Go To Home</button></main></div>
   }
 
   const step = STEPS.indexOf(screen) + 1
