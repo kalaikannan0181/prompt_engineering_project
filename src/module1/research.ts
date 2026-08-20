@@ -2,6 +2,8 @@ export interface ResearchRequest {
   analysis_id?: string
   targetJob: string
   targetCompany: string
+  experience?: string
+  location?: string
 }
 
 export interface ResearchJob {
@@ -57,14 +59,22 @@ export interface ResearchResponse {
   jobs: ResearchJob[]
 }
 
-export function generateSearchQueries({ targetJob, targetCompany }: ResearchRequest): string[] {
+export class ResearchError extends Error {
+  constructor(public code: 'missing-api-key' | 'serper-request-failed' | 'no-results' | 'invalid-response', message: string) {
+    super(message)
+    this.name = 'ResearchError'
+  }
+}
+
+export function generateSearchQueries({ targetJob, targetCompany, experience, location }: ResearchRequest): string[] {
   const role = `"${targetJob}"`
   const company = targetCompany ? ` "${targetCompany}"` : ''
+  const profileContext = [experience, location].filter(Boolean).map(value => ` "${value}"`).join('')
   const queries = [
-    `${role}${company} jobs`,
-    `${role}${company} requirements`,
-    `${targetJob.includes('Engineer') ? role : '"' + targetJob.replace(/Developer/gi, 'Engineer') + '"'}${company} jobs`,
-    `${targetJob.includes('Engineer') ? role : '"' + targetJob.replace(/Developer/gi, 'Engineer') + '"'}${company} careers`,
+    `${role}${company}${profileContext} jobs`,
+    `${role}${company}${profileContext} requirements`,
+    `${targetJob.includes('Engineer') ? role : '"' + targetJob.replace(/Developer/gi, 'Engineer') + '"'}${company}${profileContext} jobs`,
+    `${targetJob.includes('Engineer') ? role : '"' + targetJob.replace(/Developer/gi, 'Engineer') + '"'}${company}${profileContext} careers`,
   ]
 
   if (targetCompany) queries.push(`site:careers.${targetCompany.toLowerCase().replace(/[^a-z0-9]/g, '')}.com ${targetJob}`)
@@ -103,9 +113,12 @@ function isRelevant(title: string, snippet: string, domain: string, targetJob: s
 function scoreResult(title: string, snippet: string, domain: string, targetJob: string, targetCompany: string): number {
   const text = `${title} ${snippet}`.toLowerCase()
   let score = 0
-  if (targetJob.toLowerCase().split(/\s+/).every(word => text.includes(word))) score += 40
+  const roleWords = targetJob.toLowerCase().split(/\s+/).filter(word => word.length > 2)
+  const roleMatches = roleWords.filter(word => text.includes(word)).length
+  if (roleMatches === roleWords.length) score += 50
+  else if (roleMatches >= Math.ceil(roleWords.length / 2)) score += 30
   if (targetCompany && text.includes(targetCompany.toLowerCase())) score += 30
-  if (['react', 'typescript', 'javascript', 'frontend', 'software', 'api', 'testing'].some(word => text.includes(word))) score += 20
+  if (JOB_WORDS.some(word => text.includes(word))) score += 10
   if (TRUSTED_HOSTS.some(host => domain.endsWith(host)) || domain.includes('careers')) score += 10
   return Math.min(score, 100)
 }
@@ -149,9 +162,13 @@ export async function researchJobs(request: ResearchRequest, apiKey: string): Pr
     console.log(`[Serper] HTTP Status: ${response.status}`)
     if (!response.ok) {
       console.error(`[Serper] Response: ${responseText.slice(0, 500)}`)
-      throw new Error(`Serper request failed with ${response.status}`)
+      throw new ResearchError('serper-request-failed', `Serper request failed with ${response.status}`)
     }
-    return JSON.parse(responseText) as { organic?: Array<{ title?: string; link?: string; snippet?: string }> }
+    try {
+      return JSON.parse(responseText) as { organic?: Array<{ title?: string; link?: string; snippet?: string }> }
+    } catch {
+      throw new ResearchError('invalid-response', 'Serper returned an invalid JSON response')
+    }
   }))
 
   const seen = new Set<string>()
@@ -183,6 +200,9 @@ export async function researchJobs(request: ResearchRequest, apiKey: string): Pr
       content_status: 'search_result_only' as const,
     }
   }).sort((a, b) => b.relevance_score - a.relevance_score)
+  if (jobs.length === 0) {
+    throw new ResearchError('no-results', `No relevant job postings found for ${request.targetJob}${request.targetCompany ? ` at ${request.targetCompany}` : ''}`)
+  }
   const totalResults = responses.reduce((total, response) => total + (response.organic?.length ?? 0), 0)
   const requirementCounts = new Map<string, number>()
   for (const job of jobs) {

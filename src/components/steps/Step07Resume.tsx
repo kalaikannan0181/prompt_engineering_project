@@ -26,11 +26,11 @@ export default function Step07Resume({ userData, updateData, onNext }: Props) {
 
   return (
     <div className="w-full max-w-xl">
-      <div className="text-[#D4AF37] font-bold leading-none mb-8 select-none" style={{ fontSize: 'clamp(3rem, 8vw, 5rem)' }}>07</div>
+      <div className="text-[#D4AF37] font-bold leading-none mb-8 select-none" style={{ fontSize: 'clamp(3rem, 8vw, 5rem)' }}>06</div>
 
-      <p className="text-[#9A9A9A] text-xs tracking-[0.35em] uppercase mb-4">Almost there.</p>
+      <p className="text-[#9A9A9A] text-xs tracking-[0.35em] uppercase mb-4">Show us your experience.</p>
       <h1 className="text-[#F5F5F5] font-semibold leading-tight mb-10" style={{ fontSize: 'clamp(1.75rem, 4vw, 2.75rem)' }}>
-        Do you have a resume?
+        Upload your resume.
       </h1>
 
       {/* Upload area */}

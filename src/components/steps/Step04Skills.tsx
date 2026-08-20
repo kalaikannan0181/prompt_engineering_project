@@ -23,7 +23,10 @@ export default function Step04Skills({ userData, updateData, onNext }: Props) {
   )
 
   const addSkill = (skill: string) => {
-    updateData({ skills: [...userData.skills, skill] })
+    const normalizedSkill = skill.trim()
+    if (!normalizedSkill || userData.skills.some(existing => existing.toLowerCase() === normalizedSkill.toLowerCase())) return
+    updateData({ skills: [...userData.skills, normalizedSkill] })
+    setQuery('')
     setError('')
   }
 
@@ -39,7 +42,7 @@ export default function Step04Skills({ userData, updateData, onNext }: Props) {
 
   return (
     <div className="w-full max-w-xl">
-      <div className="text-[#D4AF37] font-bold leading-none mb-8 select-none" style={{ fontSize: 'clamp(3rem, 8vw, 5rem)' }}>04</div>
+      <div className="text-[#D4AF37] font-bold leading-none mb-8 select-none" style={{ fontSize: 'clamp(3rem, 8vw, 5rem)' }}>05</div>
 
       <p className="text-[#9A9A9A] text-xs tracking-[0.35em] uppercase mb-4">What can you do?</p>
       <h1 className="text-[#F5F5F5] font-semibold leading-tight mb-8" style={{ fontSize: 'clamp(1.75rem, 4vw, 2.75rem)' }}>
@@ -51,9 +54,19 @@ export default function Step04Skills({ userData, updateData, onNext }: Props) {
         type="text"
         value={query}
         onChange={e => setQuery(e.target.value)}
+        onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addSkill(query) } }}
         placeholder="Search skills..."
         className="w-full bg-transparent border-b border-[#332A12] focus:border-[#D4AF37] outline-none text-[#F5F5F5] text-base py-3 placeholder:text-[#333] transition-colors duration-300 mb-4"
       />
+
+      {query.trim() && !userData.skills.some(skill => skill.toLowerCase() === query.trim().toLowerCase()) && (
+        <button
+          onClick={() => addSkill(query)}
+          className="px-3.5 py-1.5 text-xs border border-[#D4AF37] text-[#D4AF37] hover:bg-[#D4AF37]/5 transition-all duration-150 tracking-wide mb-4"
+        >
+          + Add &quot;{query.trim()}&quot;
+        </button>
+      )}
 
       {/* Available skills */}
       <div className="flex flex-wrap gap-2 max-h-36 overflow-y-auto pb-2 mb-6">

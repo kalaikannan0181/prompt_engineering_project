@@ -4,8 +4,13 @@ import tailwindcss from '@tailwindcss/vite'
 import path from 'node:path'
 
 import siteConfiguration from './.figma/make/site.json'
-import { researchJobs } from './src/module1/research'
-import { extractRequirements, type Module2Request } from './src/module2/extraction'
+import { researchJobs, ResearchError } from './src/module1/research'
+import { extractRequirements, ExtractionError, type Module2Request } from './src/module2/extraction'
+import { findLearningResources, ResourceSearchError } from './src/module4/resources'
+import { analyzeResume, ResumeAnalysisError } from './src/module3/resume-analysis'
+import { getInterviewQuestion, evaluateAnswer, InterviewBotError } from './src/module3/interview-bot'
+import { generateAIResponse, AIServiceError, type AIChatRequest } from './src/module-ai/skillgap-ai'
+import { handleAiChat } from './src/backend/services/aiOrchestrator'
 
 // Vite config — https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
@@ -26,6 +31,10 @@ export default defineConfig(({ mode }) => {
       tailwindcss(),
       module1Api(env.SERPER_API_KEY),
       module2Api(env.GROQ_API_KEY, env.GROQ_MODEL),
+      module4ResourcesApi(env.SERPER_API_KEY),
+      module3ResumeApi(env.GROQ_API_KEY, env.GROQ_MODEL),
+      module3InterviewApi(env.GROQ_API_KEY, env.GROQ_MODEL),
+      skillgapAIApi(env.GROQ_API_KEY, env.GROQ_MODEL, env.SERPER_API_KEY),
       figmaSiteConfiguration(siteConfiguration),
       figmaErrorOverlayReplay(),
       figmaReactRefreshBoundaryFallback(),
@@ -91,14 +100,15 @@ function module1Api(apiKey: string | undefined): Plugin {
         if (!apiKey) {
           console.error('SERPER_API_KEY is missing. Module 1 cannot perform web research.')
           res.statusCode = 503
-          res.end(JSON.stringify({ error: 'Research is not configured' }))
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify({ code: 'missing-api-key', error: 'Live job research is not configured on the server.' }))
           return
         }
 
         try {
           const chunks: Buffer[] = []
           for await (const chunk of req) chunks.push(Buffer.from(chunk))
-          const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { analysis_id?: string; targetJob?: string; targetCompany?: string }
+          const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { analysis_id?: string; targetJob?: string; targetCompany?: string; experience?: string; location?: string }
           const targetJob = body.targetJob?.trim()
           const targetCompany = body.targetCompany?.trim() ?? ''
           console.log('[SkillGap Module 1] Target Job:', targetJob || '(missing)')
@@ -109,13 +119,16 @@ function module1Api(apiKey: string | undefined): Plugin {
             return
           }
 
-          const result = await researchJobs({ analysis_id: body.analysis_id, targetJob, targetCompany }, apiKey)
+          const result = await researchJobs({ analysis_id: body.analysis_id, targetJob, targetCompany, experience: body.experience, location: body.location }, apiKey)
           res.setHeader('Content-Type', 'application/json')
           res.end(JSON.stringify(result))
         } catch (error) {
           console.error('[SkillGap Module 1] Research failed:', error instanceof Error ? error.message : error)
+          const code = error instanceof ResearchError ? error.code : 'research-failed'
+          const message = error instanceof Error ? error.message : 'Live job research is currently unavailable.'
           res.statusCode = 502
-          res.end(JSON.stringify({ error: 'Research could not be completed' }))
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify({ code, error: message }))
         }
       })
     },
@@ -136,7 +149,8 @@ function module2Api(apiKey: string | undefined, model: string | undefined): Plug
         if (!apiKey) {
           console.error('[SkillGap Module 2] GROQ_API_KEY is missing')
           res.statusCode = 503
-          res.end(JSON.stringify({ error: 'AI extraction is not configured' }))
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify({ code: 'missing-api-key', error: 'AI requirement analysis is not configured on the server.' }))
           return
         }
         try {
@@ -161,8 +175,218 @@ function module2Api(apiKey: string | undefined, model: string | undefined): Plug
           res.end(JSON.stringify(result))
         } catch (error) {
           console.error('[SkillGap Module 2] Extraction failed:', error instanceof Error ? error.message : error)
+          const code = error instanceof ExtractionError ? error.code : 'extraction-failed'
+          const message = error instanceof Error ? error.message : 'AI requirement analysis is currently unavailable.'
           res.statusCode = 502
-          res.end(JSON.stringify({ error: 'AI extraction could not be completed' }))
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify({ code, error: message }))
+        }
+      })
+    },
+  }
+}
+
+function module4ResourcesApi(apiKey: string | undefined): Plugin {
+  return {
+    name: 'skillgap-module4-resources-api',
+    configureServer(server) {
+      server.middlewares.use('/api/module4/resources', async (req, res) => {
+        if (req.method !== 'POST') {
+          res.statusCode = 405
+          res.end(JSON.stringify({ error: 'Method not allowed' }))
+          return
+        }
+        if (!apiKey) {
+          res.statusCode = 503
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify({ code: 'missing-api-key', error: 'Learning resource search is not configured on the server.' }))
+          return
+        }
+        try {
+          const chunks: Buffer[] = []
+          for await (const chunk of req) chunks.push(Buffer.from(chunk))
+          const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { skills?: string[] }
+          const resources = await findLearningResources(Array.isArray(body.skills) ? body.skills : [], apiKey)
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify({ success: true, resources, fetched_at: new Date().toISOString() }))
+        } catch (error) {
+          const code = error instanceof ResourceSearchError ? error.code : 'resource-search-failed'
+          const message = error instanceof Error ? error.message : 'Learning resources are currently unavailable.'
+          res.statusCode = 502
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify({ code, error: message }))
+        }
+      })
+    },
+  }
+}
+
+function module3ResumeApi(apiKey: string | undefined, model: string | undefined): Plugin {
+  return {
+    name: 'skillgap-module3-resume-api',
+    configureServer(server) {
+      server.middlewares.use('/api/module3/analyze-resume', async (req, res) => {
+        if (req.method !== 'POST') {
+          res.statusCode = 405
+          res.end(JSON.stringify({ error: 'Method not allowed' }))
+          return
+        }
+        if (!apiKey) {
+          res.statusCode = 503
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify({ code: 'missing-api-key', error: 'Resume analysis is not configured on the server.' }))
+          return
+        }
+        try {
+          const chunks: Buffer[] = []
+          for await (const chunk of req) chunks.push(Buffer.from(chunk))
+          const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as Parameters<typeof analyzeResume>[0]
+          if (!body.file_name || !body.base64 || !body.target_job) {
+            res.statusCode = 400
+            res.end(JSON.stringify({ code: 'invalid-resume-request', error: 'A resume file, target role, and profile are required.' }))
+            return
+          }
+          const result = await analyzeResume(body, apiKey, model)
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify(result))
+        } catch (error) {
+          const code = error instanceof ResumeAnalysisError ? error.code : 'resume-provider-failed'
+          const message = error instanceof Error ? error.message : 'Resume analysis is currently unavailable.'
+          res.statusCode = 502
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify({ code, error: message }))
+        }
+      })
+    },
+  }
+}
+
+/** Applies /.figma/make/site.json to the generated document shell. */
+function skillgapAIApi(apiKey: string | undefined, model: string | undefined, serperApiKey: string | undefined): Plugin {
+  return {
+    name: 'skillgap-ai-api',
+    configureServer(server) {
+      const handleChatRequest = async (req: any, res: any, route: string) => {
+        if (req.method !== 'POST') {
+          res.statusCode = 405
+          res.end(JSON.stringify({ error: 'Method not allowed' }))
+          return
+        }
+        if (!apiKey) {
+          res.statusCode = 503
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify({ code: 'missing-api-key', error: 'SkillGap AI is not configured on the server.' }))
+          return
+        }
+
+        try {
+          const chunks: Buffer[] = []
+          for await (const chunk of req) chunks.push(Buffer.from(chunk))
+          const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as {
+            conversation_id?: string
+            conversationId?: string
+            message?: string
+            query?: string
+            context?: AIChatRequest['context']
+            history?: Array<{ role: string; content: string }>
+            messageHistory?: Array<{ role: string; content: string }>
+          }
+
+          const conversationId = body.conversation_id || body.conversationId || `conversation-${Date.now()}`
+          const message = (body.message ?? body.query ?? '').trim()
+          const context = body.context ?? {
+            profile: { name: '', education: '', specialization: '', experience: '', skills: [], targetJob: '', targetCompany: '' },
+            analysis: { research: null, extraction: null, gap: null, roadmap: null, resume: null, progress: null },
+          }
+
+          if (!message) {
+            res.statusCode = 400
+            res.end(JSON.stringify({ code: 'invalid-ai-request', error: 'A message is required.' }))
+            return
+          }
+
+          const response = await handleAiChat(
+            {
+              conversation_id: conversationId,
+              message,
+              profile: context.profile,
+              analysis: context.analysis,
+            },
+            {
+              groqApiKey: apiKey,
+              groqModel: model,
+              serperApiKey: serperApiKey || process.env.SERPER_API_KEY,
+              maxHistory: 12,
+            },
+          )
+
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify({
+            conversation_id: response.conversation_id,
+            message: response.message,
+            live: response.live,
+            sources: response.sources,
+            context_used: response.context_used,
+            timestamp: new Date().toISOString(),
+          }))
+        } catch (error) {
+          const code = error instanceof Error && 'code' in error ? String((error as any).code) : 'ai-provider-failed'
+          res.statusCode = 502
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify({ code, error: 'SkillGap AI is temporarily unavailable. Please try again.' }))
+        }
+      }
+
+      server.middlewares.use('/api/ai/chat', async (req, res) => {
+        await handleChatRequest(req, res, '/api/ai/chat')
+      })
+
+      server.middlewares.use('/api/skillgap-ai/chat', async (req, res) => {
+        await handleChatRequest(req, res, '/api/skillgap-ai/chat')
+      })
+    },
+  }
+}
+
+function module3InterviewApi(apiKey: string | undefined, model: string | undefined): Plugin {
+  return {
+    name: 'skillgap-module3-interview-api',
+    configureServer(server) {
+      server.middlewares.use('/api/module3/interview', async (req, res) => {
+        if (req.method !== 'POST') {
+          res.statusCode = 405
+          res.end(JSON.stringify({ error: 'Method not allowed' }))
+          return
+        }
+        if (!apiKey) {
+          res.statusCode = 503
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify({ code: 'missing-api-key', error: 'Interview bot is not configured.' }))
+          return
+        }
+        try {
+          const chunks: Buffer[] = []
+          for await (const chunk of req) chunks.push(Buffer.from(chunk))
+          const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { type: 'question' | 'evaluate'; session?: any; userAnswer?: string }
+          if (!body.type || !body.session) {
+            res.statusCode = 400
+            res.end(JSON.stringify({ code: 'invalid-interview-request', error: 'Session and request type required.' }))
+            return
+          }
+          if (body.type === 'question') {
+            const question = await getInterviewQuestion(body.session, apiKey, model)
+            res.setHeader('Content-Type', 'application/json')
+            res.end(JSON.stringify({ question }))
+          } else if (body.type === 'evaluate') {
+            const result = await evaluateAnswer(body.userAnswer || '', body.session, apiKey, model)
+            res.setHeader('Content-Type', 'application/json')
+            res.end(JSON.stringify(result))
+          }
+        } catch (error) {
+          const code = error instanceof InterviewBotError ? error.code : 'interview-provider-failed'
+          res.statusCode = 502
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify({ code, error: 'Interview bot is currently unavailable.' }))
         }
       })
     },
