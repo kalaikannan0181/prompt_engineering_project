@@ -15,6 +15,8 @@ import Module3Page from './components/Module3Page'
 import { ResearchResponse } from './module1/research'
 import { Module2Response } from './module2/extraction'
 import { Module3Response, analyzeSkillGap } from './module3/gap-analysis'
+import { Module4Response, generateRoadmap, estimateTotalHours } from './module4/roadmap'
+import Module4Page from './components/Module4Page'
 
 // UUID polyfill for browser compatibility
 const generateUUID = (): string => {
@@ -60,6 +62,8 @@ export default function App() {
   const [extractionInFlight, setExtractionInFlight] = useState(false)
   const [gapAnalysisResult, setGapAnalysisResult] = useState<Module3Response | null>(() => JSON.parse(localStorage.getItem('skillgap-gap-analysis') || 'null') as Module3Response | null)
   const [gapAnalysisError, setGapAnalysisError] = useState<string | null>(null)
+  const [roadmapResult, setRoadmapResult] = useState<Module4Response | null>(() => JSON.parse(localStorage.getItem('skillgap-roadmap') || 'null') as Module4Response | null)
+  const [roadmapError, setRoadmapError] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
   const [userData, setUserData] = useState<UserData>(() => ({
     name: '',
@@ -83,6 +87,7 @@ export default function App() {
   useEffect(() => { if (researchResult) localStorage.setItem('skillgap-research', JSON.stringify(researchResult)) }, [researchResult])
   useEffect(() => { if (extractionResult) localStorage.setItem('skillgap-extraction', JSON.stringify(extractionResult)) }, [extractionResult])
   useEffect(() => { if (gapAnalysisResult) localStorage.setItem('skillgap-gap-analysis', JSON.stringify(gapAnalysisResult)) }, [gapAnalysisResult])
+  useEffect(() => { if (roadmapResult) localStorage.setItem('skillgap-roadmap', JSON.stringify(roadmapResult)) }, [roadmapResult])
   useEffect(() => {
     const saved = JSON.parse(localStorage.getItem(`skillgap-analysis-${analysisId}`) || 'null') as { research?: ResearchResponse; extraction?: Module2Response } | null
     if (saved?.research && saved.research.analysis_id === analysisId) setResearchResult(saved.research)
@@ -279,6 +284,47 @@ export default function App() {
     }
   }
 
+  const performRoadmapGeneration = () => {
+    if (!currentGapAnalysis) return
+    setRoadmapError(null)
+    setRoadmapResult(null)
+    navigate('module4')
+
+    try {
+      // Extract critical and high-priority gaps from gap analysis
+      const critical_gaps = currentGapAnalysis.summary.critical_gaps || []
+      const high_priority_gaps = currentGapAnalysis.summary.high_priority_gaps || []
+      const partial_skills = currentGapAnalysis.all_comparisons?.filter(c => c.status === 'partial_gap') || []
+
+      // Generate roadmap phases
+      const phases = generateRoadmap({
+        critical_gaps,
+        high_priority_gaps,
+        partial_skills,
+        target_job: userData.targetJob,
+        overall_match_score: currentGapAnalysis.summary.overall_match_score,
+      }, currentGapAnalysis.all_comparisons || [])
+
+      const totalHours = estimateTotalHours(phases)
+
+      const result: Module4Response = {
+        success: true,
+        analysis_id: analysisId,
+        target: { job: userData.targetJob, company: userData.targetCompany },
+        target_job: userData.targetJob,
+        target_company: userData.targetCompany,
+        overall_readiness: currentGapAnalysis.summary.overall_match_score,
+        phases,
+        total_estimated_hours: totalHours,
+        roadmap_generated_at: new Date().toISOString(),
+      }
+      setRoadmapResult(result)
+    } catch (error) {
+      console.error('[Module 4] Error:', error)
+      setRoadmapError('roadmap-generation-failed')
+    }
+  }
+
 
 
   if (screen === 'welcome') {
@@ -298,11 +344,11 @@ export default function App() {
   }
 
   if (screen === 'module3') {
-    return <Module3Page targetJob={userData.targetJob} targetCompany={userData.noSpecificCompany ? '' : userData.targetCompany} userSkills={userData.skills} result={currentGapAnalysis} error={gapAnalysisError} onHome={() => navigate('home', 'back')} onRoadmap={() => { performGapAnalysis(); navigate('module4') }} />
+    return <Module3Page targetJob={userData.targetJob} targetCompany={userData.noSpecificCompany ? '' : userData.targetCompany} userSkills={userData.skills} result={currentGapAnalysis} error={gapAnalysisError} onHome={() => navigate('home', 'back')} onRoadmap={() => { performRoadmapGeneration(); }} />
   }
 
   if (screen === 'module4') {
-    return <div className="min-h-screen bg-[#050505] text-[#F5F5F5] flex items-center justify-center px-6"><main className="max-w-xl w-full"><button onClick={() => navigate('home', 'back')} className="text-[#D4AF37] text-xs tracking-[0.25em] uppercase mb-16">← Home</button><p className="text-[#D4AF37] text-[10px] tracking-[0.5em] uppercase">Module 04 / Roadmap + Progress</p><h1 className="text-4xl md:text-5xl font-bold uppercase mt-6">Your Roadmap<span className="text-[#D4AF37]">.</span></h1><p className="text-[#9A9A9A] mt-5">Coming soon: Your personalized learning path based on your skill gaps.</p><button onClick={() => navigate('home', 'back')} className="mt-8 px-6 py-3 bg-[#D4AF37] text-[#050505] text-[10px] tracking-[0.25em] uppercase font-bold">Go To Home</button></main></div>
+    return <Module4Page targetJob={userData.targetJob} targetCompany={userData.noSpecificCompany ? '' : userData.targetCompany} result={roadmapResult} onHome={() => navigate('home', 'back')} />
   }
 
   const step = STEPS.indexOf(screen) + 1
