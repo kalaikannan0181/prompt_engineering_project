@@ -88,7 +88,7 @@ export default function App() {
 
   const moduleStatuses: Record<ModuleKey, ModuleStatus> = {
     module1: currentResearch ? 'completed' : 'available',
-    module2: currentExtraction ? 'completed' : currentResearch ? 'available' : 'locked',
+    module2: currentExtraction ? 'completed' : 'available',
     module3: 'locked',
     module4: 'locked',
   }
@@ -137,10 +137,14 @@ export default function App() {
   const openModule = (module: ModuleKey) => {
     setNotice('')
     if (module === 'module1') { currentResearch ? navigate('research') : startResearch(); return }
-    if (module === 'module2' && currentResearch) { currentExtraction ? navigate('module2') : startExtraction(); return }
-    if (module === 'module2') { navigate('module2'); return }
+    if (module === 'module2') { 
+      if (currentExtraction) { navigate('module2'); return }
+      if (currentResearch) { startExtraction(); return }
+      navigate('module2')
+      return
+    }
     if (module === 'module3') { setNotice('Complete Module 02 requirement extraction first.'); return }
-    setNotice('Complete Module 03 skill gap analysis first.')
+    setNotice('Complete Module 04 skill gap analysis first.')
   }
 
   const continueJourney = () => {
@@ -193,9 +197,7 @@ export default function App() {
     }
   }
 
-  useEffect(() => {
-    if (screen === 'module2' && currentResearch && !currentExtraction && !extractionError && !extractionInFlight) startExtraction()
-  }, [screen, currentResearch, currentExtraction, extractionError, extractionInFlight])
+
 
   if (screen === 'welcome') {
     return <Welcome onBegin={goNext} />
