@@ -1,12 +1,17 @@
-import { defineConfig, type HtmlTagDescriptor, type Plugin } from 'vite'
+import { defineConfig, loadEnv, type HtmlTagDescriptor, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import path from 'node:path'
 
 import siteConfiguration from './.figma/make/site.json'
+import { researchJobs } from './src/module1/research'
+import { extractRequirements, type Module2Request } from './src/module2/extraction'
 
 // Vite config — https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), '')
+  console.log('[SkillGap Module 1] SERPER_API_KEY configured:', Boolean(env.SERPER_API_KEY))
+  console.log('[SkillGap Module 2] GROQ_API_KEY configured:', Boolean(env.GROQ_API_KEY))
   // .figma/make/deploy-preview passes `--mode development` for cached-preview builds.
   const emitSourcemaps = mode === 'development'
 
@@ -19,6 +24,8 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       tailwindcss(),
+      module1Api(env.SERPER_API_KEY),
+      module2Api(env.GROQ_API_KEY),
       figmaSiteConfiguration(siteConfiguration),
       figmaErrorOverlayReplay(),
       figmaReactRefreshBoundaryFallback(),
@@ -66,6 +73,92 @@ type FigmaSiteConfiguration = {
   }
   accessibility?: {
     addBypassLinks?: boolean
+  }
+}
+
+function module1Api(apiKey: string | undefined): Plugin {
+  return {
+    name: 'skillgap-module1-api',
+    configureServer(server) {
+      server.middlewares.use('/api/module1/research', async (req, res) => {
+        console.log('[SkillGap Module 1] Request:', req.method, req.url)
+        if (req.method !== 'POST') {
+          res.statusCode = 405
+          res.end(JSON.stringify({ error: 'Method not allowed' }))
+          return
+        }
+
+        if (!apiKey) {
+          console.error('SERPER_API_KEY is missing. Module 1 cannot perform web research.')
+          res.statusCode = 503
+          res.end(JSON.stringify({ error: 'Research is not configured' }))
+          return
+        }
+
+        try {
+          const chunks: Buffer[] = []
+          for await (const chunk of req) chunks.push(Buffer.from(chunk))
+          const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { targetJob?: string; targetCompany?: string }
+          const targetJob = body.targetJob?.trim()
+          const targetCompany = body.targetCompany?.trim() ?? ''
+          console.log('[SkillGap Module 1] Target Job:', targetJob || '(missing)')
+          console.log('[SkillGap Module 1] Target Company:', targetCompany || '(general market)')
+          if (!targetJob) {
+            res.statusCode = 400
+            res.end(JSON.stringify({ error: 'Please enter your target job.' }))
+            return
+          }
+
+          const result = await researchJobs({ targetJob, targetCompany }, apiKey)
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify(result))
+        } catch (error) {
+          console.error('[SkillGap Module 1] Research failed:', error instanceof Error ? error.message : error)
+          res.statusCode = 502
+          res.end(JSON.stringify({ error: 'Research could not be completed' }))
+        }
+      })
+    },
+  }
+}
+
+function module2Api(apiKey: string | undefined): Plugin {
+  return {
+    name: 'skillgap-module2-api',
+    configureServer(server) {
+      server.middlewares.use('/api/module2/extract-skills', async (req, res) => {
+        console.log('[SkillGap Module 2] Request:', req.method, req.url)
+        if (req.method !== 'POST') {
+          res.statusCode = 405
+          res.end(JSON.stringify({ error: 'Method not allowed' }))
+          return
+        }
+        if (!apiKey) {
+          console.error('[SkillGap Module 2] GROQ_API_KEY is missing')
+          res.statusCode = 503
+          res.end(JSON.stringify({ error: 'AI extraction is not configured' }))
+          return
+        }
+        try {
+          const chunks: Buffer[] = []
+          for await (const chunk of req) chunks.push(Buffer.from(chunk))
+          const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as Module2Request
+          if (!body.target_job?.trim() || !Array.isArray(body.jobs)) {
+            res.statusCode = 400
+            res.end(JSON.stringify({ error: 'Research target and jobs are required.' }))
+            return
+          }
+          console.log('[SkillGap Module 2] Jobs received:', body.jobs.length)
+          const result = await extractRequirements(body, apiKey)
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify(result))
+        } catch (error) {
+          console.error('[SkillGap Module 2] Extraction failed:', error instanceof Error ? error.message : error)
+          res.statusCode = 502
+          res.end(JSON.stringify({ error: 'AI extraction could not be completed' }))
+        }
+      })
+    },
   }
 }
 

@@ -3,6 +3,7 @@ import { UserData } from '../App'
 interface Props {
   userData: UserData
   animKey: number
+  onAnalyze: () => void
 }
 
 const HOW_IT_WORKS = [
@@ -29,7 +30,7 @@ function GoldDivider() {
   )
 }
 
-export default function HomePage({ userData, animKey }: Props) {
+export default function HomePage({ userData, animKey, onAnalyze }: Props) {
   const company = userData.noSpecificCompany ? 'Any Company' : userData.targetCompany || 'Any Company'
   const job = userData.targetJob || 'Your Dream Role'
   const displayName = userData.name || 'There'
@@ -101,7 +102,7 @@ export default function HomePage({ userData, animKey }: Props) {
           </div>
         </div>
 
-        <button className="group px-10 py-4 bg-[#D4AF37] text-[#050505] text-xs tracking-[0.3em] uppercase font-bold hover:bg-[#F5D76E] transition-colors duration-200 mb-4">
+        <button onClick={onAnalyze} className="group px-10 py-4 bg-[#D4AF37] text-[#050505] text-xs tracking-[0.3em] uppercase font-bold hover:bg-[#F5D76E] transition-colors duration-200 mb-4">
           Analyze My Skill Gap →
         </button>
         <p className="text-[#9A9A9A] text-xs tracking-wide">Research current market requirements before you start learning.</p>
@@ -207,7 +208,7 @@ export default function HomePage({ userData, animKey }: Props) {
         <p className="text-[#9A9A9A] font-light leading-relaxed mb-12">
           Let&apos;s find out where you stand.
         </p>
-        <button className="px-14 py-5 bg-[#D4AF37] text-[#050505] text-xs tracking-[0.35em] uppercase font-bold hover:bg-[#F5D76E] transition-colors duration-200">
+        <button onClick={onAnalyze} className="px-14 py-5 bg-[#D4AF37] text-[#050505] text-xs tracking-[0.35em] uppercase font-bold hover:bg-[#F5D76E] transition-colors duration-200">
           Analyze My Skill Gap →
         </button>
       </section>

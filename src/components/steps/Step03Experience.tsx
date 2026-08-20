@@ -11,9 +11,34 @@ const LEVELS = ['Student / Fresher', '0–1 Years', '1–3 Years', '3–5 Years'
 
 export default function Step03Experience({ userData, updateData, onNext }: Props) {
   const [error, setError] = useState('')
+  const [localProofName, setLocalProofName] = useState('')
+  const MAX_PROOF_SIZE = 5 * 1024 * 1024 // 5MB
+  const allowedTypes = [
+    'application/pdf',
+    'image/png',
+    'image/jpeg',
+    'application/msword',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  ]
 
   const handleNext = () => {
     if (!userData.experience) { setError('Please select your experience level.'); return }
+    // If user has experience (not Student / Fresher), require proof
+    if (userData.experience !== 'Student / Fresher') {
+      const f = userData.experienceProof
+      if (!f) {
+        setError('Please upload proof for your experience (PDF/image/doc)')
+        return
+      }
+      if (f.size > MAX_PROOF_SIZE) {
+        setError('Proof file must be <= 5MB')
+        return
+      }
+      if (!allowedTypes.includes(f.type) && !/\.pdf$|\.png$|\.jpe?g$|\.docx?$/.test((f.name || '').toLowerCase())) {
+        setError('Allowed proof types: PDF, PNG, JPG, DOC, DOCX')
+        return
+      }
+    }
     setError('')
     onNext()
   }
@@ -56,6 +81,27 @@ export default function Step03Experience({ userData, updateData, onNext }: Props
           )
         })}
       </div>
+
+      {/* Proof upload when experience is not fresher */}
+      {userData.experience && userData.experience !== 'Student / Fresher' && (
+        <div className="mt-6">
+          <p className="text-[#9A9A9A] text-xs tracking-[0.3em] uppercase mb-3">Proof of Experience</p>
+          <input
+            type="file"
+            accept=".pdf,.png,.jpg,.jpeg,.doc,.docx"
+            onChange={e => {
+              const f = e.target.files?.[0] || null
+              updateData({ experienceProof: f })
+              setLocalProofName(f ? f.name : '')
+              setError('')
+            }}
+            className="text-sm text-[#9A9A9A]"
+          />
+          {localProofName && (
+            <p className="mt-2 text-[#F5F5F5] text-sm">Uploaded: {localProofName}</p>
+          )}
+        </div>
+      )}
 
       {error && <p className="mt-4 text-[#D4AF37] text-xs tracking-widest uppercase">{error}</p>}
 

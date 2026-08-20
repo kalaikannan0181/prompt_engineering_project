@@ -32,9 +32,14 @@ export default function Step01Name({ userData, updateData, onNext }: Props) {
       <input
         type="text"
         value={userData.name}
-        onChange={e => { updateData({ name: e.target.value }); setError('') }}
+        onChange={e => {
+          // allow only letters and spaces; sanitize input
+          const cleaned = e.target.value.replace(/[^a-zA-Z\s]/g, '')
+          updateData({ name: cleaned })
+          setError('')
+        }}
         onKeyDown={handleKey}
-        placeholder="Enter your name"
+        placeholder="Enter your name (letters only)"
         autoFocus
         className="w-full bg-transparent border-b border-[#332A12] focus:border-[#D4AF37] outline-none text-[#F5F5F5] text-2xl py-4 placeholder:text-[#2a2a2a] transition-colors duration-300 tracking-wide"
       />
