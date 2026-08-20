@@ -94,13 +94,18 @@ function sourceHasEvidence(job: SourceJob, evidence: string): boolean {
   return sourceText(job).toLowerCase().includes(evidence.toLowerCase().trim())
 }
 
+function evidenceFromSource(job: SourceJob, skill: string): string | null {
+  const parts = [job.description, ...job.requirements, ...job.qualifications, ...job.experience].filter(Boolean) as string[]
+  return parts.find(part => part.toLowerCase().includes(skill.toLowerCase())) ?? null
+}
+
 function normalizeItem(raw: unknown, job: SourceJob): Omit<Module2Item, 'job_count' | 'total_jobs' | 'frequency'> | null {
   if (!raw || typeof raw !== 'object') return null
   const value = raw as Record<string, unknown>
-  const name = asString(value.name)
-  const normalizedName = asString(value.normalized_name)
+  const name = asString(value.name) ?? asString(value.skill)
+  const normalizedName = asString(value.normalized_name) ?? asString(value.normalizedName) ?? name
   const category = asString(value.category)
-  const evidenceText = asString(value.evidence)
+  const evidenceText = asString(value.evidence) ?? (Array.isArray(value.evidence) ? asString(value.evidence[0]) : null) ?? (name ? evidenceFromSource(job, name) : null)
   const importance = value.importance
   if (!name || !normalizedName || !category || !evidenceText || !['required', 'preferred', 'nice_to_have', 'unknown'].includes(String(importance))) return null
   if (!sourceHasEvidence(job, evidenceText)) return null
@@ -115,7 +120,10 @@ function normalizeItem(raw: unknown, job: SourceJob): Omit<Module2Item, 'job_cou
 
 function parseJobResponse(raw: unknown, job: SourceJob): Module2Job {
   const value = raw && typeof raw === 'object' ? raw as Record<string, unknown> : {}
-  const extract = (field: string) => Array.isArray(value[field]) ? value[field].map(item => normalizeItem(item, job)).filter(Boolean) as Omit<Module2Item, 'job_count' | 'total_jobs' | 'frequency'>[] : []
+  const extract = (field: string, aliases: string[] = []) => {
+    const source = [field, ...aliases].map(name => value[name]).find(Array.isArray)
+    return Array.isArray(source) ? source.map(item => normalizeItem(item, job)).filter(Boolean) as Omit<Module2Item, 'job_count' | 'total_jobs' | 'frequency'>[] : []
+  }
   return {
     job_id: job.job_id,
     title: job.title,
@@ -123,8 +131,8 @@ function parseJobResponse(raw: unknown, job: SourceJob): Module2Job {
     source_url: job.source_url,
     source_domain: job.source_domain,
     status: 'extracted',
-    skills: extract('skills') as Module2Item[],
-    soft_skills: extract('soft_skills') as Module2Item[],
+    skills: extract('skills', ['technical_skills', 'technicalSkills']) as Module2Item[],
+    soft_skills: extract('soft_skills', ['softSkills']) as Module2Item[],
     education: extract('education') as Module2Item[],
     experience: extract('experience') as Module2Item[],
     certifications: extract('certifications') as Module2Item[],
@@ -148,7 +156,9 @@ async function extractBatch(batch: SourceJob[], apiKey: string, model: string): 
       }),
     })
     const responseText = await response.text()
+    console.log('[SkillGap Module 2] Groq status:', response.status)
     if (!response.ok) throw new Error(`Groq request failed with ${response.status}: ${responseText.slice(0, 300)}`)
+    console.log('[SkillGap Module 2] Groq response received')
     const payload = JSON.parse(responseText) as { choices?: Array<{ message?: { content?: string } }> }
     const content = payload.choices?.[0]?.message?.content
     if (!content) throw new Error('Groq returned no extraction content')

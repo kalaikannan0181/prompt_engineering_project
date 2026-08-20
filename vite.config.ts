@@ -143,13 +143,20 @@ function module2Api(apiKey: string | undefined, model: string | undefined): Plug
           const chunks: Buffer[] = []
           for await (const chunk of req) chunks.push(Buffer.from(chunk))
           const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as Module2Request
-          if (!body.target_job?.trim() || !Array.isArray(body.jobs)) {
+          const hasValidResearch = Boolean(body.target_job?.trim()) && Array.isArray(body.jobs) && body.jobs.length > 0 && body.jobs.every(job => Boolean(job.title && job.source_url))
+          console.log('[SkillGap Module 2] Target job:', body.target_job || '(missing)')
+          console.log('[SkillGap Module 2] Target company:', body.target_company || '(general market)')
+          console.log('[SkillGap Module 2] Jobs received:', Array.isArray(body.jobs) ? body.jobs.length : 0)
+          console.log('[SkillGap Module 2] Research data valid:', hasValidResearch)
+          console.log('[SkillGap Module 2] GROQ_API_KEY configured:', Boolean(apiKey))
+          if (!hasValidResearch) {
             res.statusCode = 400
-            res.end(JSON.stringify({ error: 'Research target and jobs are required.' }))
+            res.end(JSON.stringify({ error: 'A valid Module 1 research dataset is required.' }))
             return
           }
-          console.log('[SkillGap Module 2] Jobs received:', body.jobs.length)
+          console.log('[SkillGap Module 2] Calling Groq...')
           const result = await extractRequirements(body, apiKey, model)
+          console.log('[SkillGap Module 2] Validation result: extracted', result.jobs.filter(job => job.status === 'extracted').length, 'of', result.jobs.length)
           res.setHeader('Content-Type', 'application/json')
           res.end(JSON.stringify(result))
         } catch (error) {

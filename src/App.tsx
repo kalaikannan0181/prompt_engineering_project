@@ -114,6 +114,10 @@ export default function App() {
       },
       jobs: researchResult.jobs,
     }
+    console.log('[Module 2] Target Job:', payload.target_job)
+    console.log('[Module 2] Target Company:', payload.target_company || '(general market)')
+    console.log('[Module 2] Research data received:', Boolean(researchResult))
+    console.log('[Module 2] Number of jobs:', payload.jobs.length)
     console.log('[Module 2] Request URL:', '/api/module2/extract-skills')
     console.log('[Module 2] Jobs sent:', payload.jobs.length)
     try {
@@ -124,6 +128,7 @@ export default function App() {
       })
       const responseBody = await response.json().catch(() => null)
       console.log('[Module 2] Response status:', response.status)
+      console.log('[Module 2] Response body:', responseBody)
       if (!response.ok) throw new Error(`AI extraction failed with ${response.status}`)
       setExtractionResult(responseBody as Module2Response)
     } catch (error) {
