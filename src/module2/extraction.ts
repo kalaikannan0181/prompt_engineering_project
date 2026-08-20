@@ -61,6 +61,7 @@ export interface Module2Job {
 }
 
 export interface Module2Request {
+  analysis_id?: string
   target_job: string
   target_company: string
   research: { research_date?: string; research_timestamp?: string; total_jobs?: number }
@@ -80,6 +81,7 @@ export interface Module2Request {
 export interface Module2Response {
   success: true
   module: 'skill_extraction'
+  analysis_id: string | null
   target: { job: string; company: string }
   target_job: string
   target_company: string
@@ -327,6 +329,7 @@ export async function extractRequirements(request: Module2Request, apiKey: strin
   return {
     success: true,
     module: 'skill_extraction',
+    analysis_id: request.analysis_id ?? null,
     target: { job: request.target_job, company: request.target_company },
     target_job: request.target_job,
     target_company: request.target_company,

@@ -1,4 +1,5 @@
 export interface ResearchRequest {
+  analysis_id?: string
   targetJob: string
   targetCompany: string
 }
@@ -39,6 +40,7 @@ export interface ResearchHistoryEntry {
 
 export interface ResearchResponse {
   success: true
+  analysis_id: string | null
   target: { job: string; company: string }
   research: { totalResults: number; relevantResults: number; uniqueSources: number }
   research_date: string
@@ -212,6 +214,7 @@ export async function researchJobs(request: ResearchRequest, apiKey: string): Pr
 
   return {
     success: true,
+    analysis_id: request.analysis_id ?? null,
     target: { job: request.targetJob, company: request.targetCompany },
     research: { totalResults, relevantResults: jobs.length, uniqueSources: new Set(jobs.map(job => job.source_domain)).size },
     research_date: searchDate,

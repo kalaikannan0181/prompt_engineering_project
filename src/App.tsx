@@ -43,6 +43,7 @@ export default function App() {
   const [researchError, setResearchError] = useState<string | null>(null)
   const [extractionResult, setExtractionResult] = useState<Module2Response | null>(() => JSON.parse(localStorage.getItem('skillgap-extraction') || 'null') as Module2Response | null)
   const [extractionError, setExtractionError] = useState<string | null>(null)
+  const [extractionInFlight, setExtractionInFlight] = useState(false)
   const [notice, setNotice] = useState('')
   const [userData, setUserData] = useState<UserData>(() => ({
     name: '',
@@ -65,6 +66,11 @@ export default function App() {
   useEffect(() => { localStorage.setItem('skillgap-user', JSON.stringify({ ...userData, experienceProof: null, resume: null })) }, [userData])
   useEffect(() => { if (researchResult) localStorage.setItem('skillgap-research', JSON.stringify(researchResult)) }, [researchResult])
   useEffect(() => { if (extractionResult) localStorage.setItem('skillgap-extraction', JSON.stringify(extractionResult)) }, [extractionResult])
+  useEffect(() => {
+    const saved = JSON.parse(localStorage.getItem(`skillgap-analysis-${analysisId}`) || 'null') as { research?: ResearchResponse; extraction?: Module2Response } | null
+    if (saved?.research && saved.research.analysis_id === analysisId) setResearchResult(saved.research)
+    if (saved?.extraction && saved.extraction.analysis_id === analysisId) setExtractionResult(saved.extraction)
+  }, [analysisId])
 
   const navigate = (to: Screen, dir: 'forward' | 'back' = 'forward') => {
     setDirection(dir)
@@ -75,9 +81,14 @@ export default function App() {
   const updateData = (patch: Partial<UserData>) =>
     setUserData(d => ({ ...d, ...patch }))
 
+  const targetMatches = (targetJob: string, targetCompany: string) => targetJob.trim().toLowerCase() === userData.targetJob.trim().toLowerCase() && targetCompany.trim().toLowerCase() === (userData.noSpecificCompany ? '' : userData.targetCompany.trim().toLowerCase())
+  const currentResearch = researchResult && researchResult.analysis_id === analysisId && targetMatches(researchResult.target_job, researchResult.target_company) ? researchResult : null
+  const currentExtraction = extractionResult && extractionResult.analysis_id === analysisId && targetMatches(extractionResult.target_job, extractionResult.target_company) ? extractionResult : null
+  const saveSession = (research: ResearchResponse | null, extraction: Module2Response | null) => localStorage.setItem(`skillgap-analysis-${analysisId}`, JSON.stringify({ research, extraction }))
+
   const moduleStatuses: Record<ModuleKey, ModuleStatus> = {
-    module1: researchResult ? 'completed' : 'available',
-    module2: extractionResult ? 'completed' : researchResult ? 'available' : 'locked',
+    module1: currentResearch ? 'completed' : 'available',
+    module2: currentExtraction ? 'completed' : currentResearch ? 'available' : 'locked',
     module3: 'locked',
     module4: 'locked',
   }
@@ -97,7 +108,7 @@ export default function App() {
 
   const startResearch = async () => {
     if (!userData.targetJob.trim()) return
-    const payload = { targetJob: userData.targetJob.trim(), targetCompany: userData.noSpecificCompany ? '' : userData.targetCompany.trim() }
+    const payload = { analysis_id: analysisId, targetJob: userData.targetJob.trim(), targetCompany: userData.noSpecificCompany ? '' : userData.targetCompany.trim() }
     console.log('[Module 1] Request URL:', '/api/module1/research')
     console.log('[Module 1] Request payload:', payload)
     setResearchResult(null)
@@ -113,7 +124,10 @@ export default function App() {
       console.log('[Module 1] Response status:', response.status)
       console.log('[Module 1] Response:', responseBody)
       if (!response.ok) throw new Error(`Research request failed with ${response.status}`)
-      setResearchResult(responseBody as ResearchResponse)
+      const nextResearch = responseBody as ResearchResponse
+      setResearchResult(nextResearch)
+      setExtractionResult(null)
+      saveSession(nextResearch, null)
     } catch (error) {
       console.error('[Module 1] Error:', error)
       setResearchError('research-failed')
@@ -122,8 +136,8 @@ export default function App() {
 
   const openModule = (module: ModuleKey) => {
     setNotice('')
-    if (module === 'module1') { researchResult ? navigate('research') : startResearch(); return }
-    if (module === 'module2' && researchResult) { extractionResult ? navigate('module2') : startExtraction(); return }
+    if (module === 'module1') { currentResearch ? navigate('research') : startResearch(); return }
+    if (module === 'module2' && currentResearch) { currentExtraction ? navigate('module2') : startExtraction(); return }
     if (module === 'module2') { navigate('module2'); return }
     if (module === 'module3') { setNotice('Complete Module 02 requirement extraction first.'); return }
     setNotice('Complete Module 03 skill gap analysis first.')
@@ -136,23 +150,25 @@ export default function App() {
   }
 
   const startExtraction = async () => {
-    if (!researchResult) return
+    if (!currentResearch || extractionInFlight) return
+    setExtractionInFlight(true)
     setExtractionResult(null)
     setExtractionError(null)
     navigate('module2')
     const payload = {
-      target_job: researchResult.target_job,
-      target_company: researchResult.target_company,
+      analysis_id: analysisId,
+      target_job: currentResearch.target_job,
+      target_company: currentResearch.target_company,
       research: {
-        research_date: researchResult.research_date,
-        research_timestamp: researchResult.research_timestamp,
-        total_jobs: researchResult.relevant_jobs,
+        research_date: currentResearch.research_date,
+        research_timestamp: currentResearch.research_timestamp,
+        total_jobs: currentResearch.relevant_jobs,
       },
-      jobs: researchResult.jobs,
+      jobs: currentResearch.jobs,
     }
     console.log('[Module 2] Target Job:', payload.target_job)
     console.log('[Module 2] Target Company:', payload.target_company || '(general market)')
-    console.log('[Module 2] Research data received:', Boolean(researchResult))
+    console.log('[Module 2] Research data received:', Boolean(currentResearch))
     console.log('[Module 2] Number of jobs:', payload.jobs.length)
     console.log('[Module 2] Request URL:', '/api/module2/extract-skills')
     console.log('[Module 2] Jobs sent:', payload.jobs.length)
@@ -166,27 +182,35 @@ export default function App() {
       console.log('[Module 2] Response status:', response.status)
       console.log('[Module 2] Response body:', responseBody)
       if (!response.ok) throw new Error(`AI extraction failed with ${response.status}`)
-      setExtractionResult(responseBody as Module2Response)
+      const nextExtraction = responseBody as Module2Response
+      setExtractionResult(nextExtraction)
+      saveSession(currentResearch, nextExtraction)
     } catch (error) {
       console.error('[Module 2] Error:', error)
       setExtractionError('extraction-failed')
+    } finally {
+      setExtractionInFlight(false)
     }
   }
+
+  useEffect(() => {
+    if (screen === 'module2' && currentResearch && !currentExtraction && !extractionError && !extractionInFlight) startExtraction()
+  }, [screen, currentResearch, currentExtraction, extractionError, extractionInFlight])
 
   if (screen === 'welcome') {
     return <Welcome onBegin={goNext} />
   }
 
   if (screen === 'home') {
-    return <HomePage userData={userData} animKey={animKey} analysisId={analysisId} researchResult={researchResult} moduleStatuses={moduleStatuses} notice={notice} onAnalyze={startResearch} onOpenModule={openModule} onContinue={continueJourney} />
+    return <HomePage userData={userData} animKey={animKey} analysisId={analysisId} researchResult={currentResearch} moduleStatuses={moduleStatuses} notice={notice} onAnalyze={startResearch} onOpenModule={openModule} onContinue={continueJourney} />
   }
 
   if (screen === 'research') {
-    return <ResearchPage targetJob={userData.targetJob} targetCompany={userData.noSpecificCompany ? '' : userData.targetCompany} result={researchResult} error={researchError} onRetry={startResearch} onExtract={startExtraction} onHome={() => navigate('home', 'back')} />
+    return <ResearchPage targetJob={userData.targetJob} targetCompany={userData.noSpecificCompany ? '' : userData.targetCompany} result={currentResearch} error={researchError} onRetry={startResearch} onExtract={startExtraction} onHome={() => navigate('home', 'back')} />
   }
 
   if (screen === 'module2') {
-    return <Module2Page targetJob={userData.targetJob} targetCompany={userData.noSpecificCompany ? '' : userData.targetCompany} result={extractionResult} error={extractionError} onRetry={startExtraction} onHome={() => navigate('home', 'back')} onResearch={() => navigate('research')} />
+    return <Module2Page targetJob={userData.targetJob} targetCompany={userData.noSpecificCompany ? '' : userData.targetCompany} researchCount={currentResearch?.relevant_jobs ?? 0} result={currentExtraction} error={extractionError} onRetry={startExtraction} onHome={() => navigate('home', 'back')} onResearch={() => navigate('research')} />
   }
 
   if (screen === 'module3' || screen === 'module4') {

@@ -98,7 +98,7 @@ function module1Api(apiKey: string | undefined): Plugin {
         try {
           const chunks: Buffer[] = []
           for await (const chunk of req) chunks.push(Buffer.from(chunk))
-          const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { targetJob?: string; targetCompany?: string }
+          const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { analysis_id?: string; targetJob?: string; targetCompany?: string }
           const targetJob = body.targetJob?.trim()
           const targetCompany = body.targetCompany?.trim() ?? ''
           console.log('[SkillGap Module 1] Target Job:', targetJob || '(missing)')
@@ -109,7 +109,7 @@ function module1Api(apiKey: string | undefined): Plugin {
             return
           }
 
-          const result = await researchJobs({ targetJob, targetCompany }, apiKey)
+          const result = await researchJobs({ analysis_id: body.analysis_id, targetJob, targetCompany }, apiKey)
           res.setHeader('Content-Type', 'application/json')
           res.end(JSON.stringify(result))
         } catch (error) {
