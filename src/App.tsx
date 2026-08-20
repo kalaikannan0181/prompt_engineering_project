@@ -14,6 +14,18 @@ import Module2Page from './components/Module2Page'
 import { ResearchResponse } from './module1/research'
 import { Module2Response } from './module2/extraction'
 
+// UUID polyfill for browser compatibility
+const generateUUID = (): string => {
+  if (typeof crypto !== 'undefined' && crypto.randomUUID) {
+    return crypto.randomUUID()
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0
+    const v = c === 'x' ? r : (r & 0x3) | 0x8
+    return v.toString(16)
+  })
+}
+
 export type ModuleKey = 'module1' | 'module2' | 'module3' | 'module4'
 export type ModuleStatus = 'locked' | 'available' | 'completed'
 
@@ -38,7 +50,7 @@ export default function App() {
   const [screen, setScreen] = useState<Screen>(() => (localStorage.getItem('skillgap-screen') as Screen | null) || 'welcome')
   const [direction, setDirection] = useState<'forward' | 'back'>('forward')
   const [animKey, setAnimKey] = useState(0)
-  const [analysisId] = useState(() => localStorage.getItem('skillgap-analysis-id') || crypto.randomUUID())
+  const [analysisId] = useState(() => localStorage.getItem('skillgap-analysis-id') || generateUUID())
   const [researchResult, setResearchResult] = useState<ResearchResponse | null>(() => JSON.parse(localStorage.getItem('skillgap-research') || 'null') as ResearchResponse | null)
   const [researchError, setResearchError] = useState<string | null>(null)
   const [extractionResult, setExtractionResult] = useState<Module2Response | null>(() => JSON.parse(localStorage.getItem('skillgap-extraction') || 'null') as Module2Response | null)
