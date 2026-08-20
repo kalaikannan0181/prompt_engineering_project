@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Welcome from './components/Welcome'
 import OnboardingLayout from './components/OnboardingLayout'
 import Step01Name from './components/steps/Step01Name'
@@ -14,6 +14,9 @@ import Module2Page from './components/Module2Page'
 import { ResearchResponse } from './module1/research'
 import { Module2Response } from './module2/extraction'
 
+export type ModuleKey = 'module1' | 'module2' | 'module3' | 'module4'
+export type ModuleStatus = 'locked' | 'available' | 'completed'
+
 export interface UserData {
   name: string
   education: string
@@ -27,19 +30,21 @@ export interface UserData {
   resume: File | null
 }
 
-type Screen = 'welcome' | 'step1' | 'step2' | 'step3' | 'step4' | 'step5' | 'step6' | 'step7' | 'home' | 'research' | 'module2'
+type Screen = 'welcome' | 'step1' | 'step2' | 'step3' | 'step4' | 'step5' | 'step6' | 'step7' | 'home' | 'research' | 'module2' | 'module3' | 'module4'
 
 const STEPS: Screen[] = ['step1', 'step2', 'step3', 'step4', 'step5', 'step6', 'step7']
 
 export default function App() {
-  const [screen, setScreen] = useState<Screen>('welcome')
+  const [screen, setScreen] = useState<Screen>(() => (localStorage.getItem('skillgap-screen') as Screen | null) || 'welcome')
   const [direction, setDirection] = useState<'forward' | 'back'>('forward')
   const [animKey, setAnimKey] = useState(0)
-  const [researchResult, setResearchResult] = useState<ResearchResponse | null>(null)
+  const [analysisId] = useState(() => localStorage.getItem('skillgap-analysis-id') || crypto.randomUUID())
+  const [researchResult, setResearchResult] = useState<ResearchResponse | null>(() => JSON.parse(localStorage.getItem('skillgap-research') || 'null') as ResearchResponse | null)
   const [researchError, setResearchError] = useState<string | null>(null)
-  const [extractionResult, setExtractionResult] = useState<Module2Response | null>(null)
+  const [extractionResult, setExtractionResult] = useState<Module2Response | null>(() => JSON.parse(localStorage.getItem('skillgap-extraction') || 'null') as Module2Response | null)
   const [extractionError, setExtractionError] = useState<string | null>(null)
-  const [userData, setUserData] = useState<UserData>({
+  const [notice, setNotice] = useState('')
+  const [userData, setUserData] = useState<UserData>(() => ({
     name: '',
     education: '',
     specialization: '',
@@ -50,7 +55,16 @@ export default function App() {
     targetCompany: '',
     noSpecificCompany: false,
     resume: null,
-  })
+    ...JSON.parse(localStorage.getItem('skillgap-user') || '{}'),
+    experienceProof: null,
+    resume: null,
+  }))
+
+  useEffect(() => { localStorage.setItem('skillgap-screen', screen) }, [screen])
+  useEffect(() => { localStorage.setItem('skillgap-analysis-id', analysisId) }, [analysisId])
+  useEffect(() => { localStorage.setItem('skillgap-user', JSON.stringify({ ...userData, experienceProof: null, resume: null })) }, [userData])
+  useEffect(() => { if (researchResult) localStorage.setItem('skillgap-research', JSON.stringify(researchResult)) }, [researchResult])
+  useEffect(() => { if (extractionResult) localStorage.setItem('skillgap-extraction', JSON.stringify(extractionResult)) }, [extractionResult])
 
   const navigate = (to: Screen, dir: 'forward' | 'back' = 'forward') => {
     setDirection(dir)
@@ -60,6 +74,13 @@ export default function App() {
 
   const updateData = (patch: Partial<UserData>) =>
     setUserData(d => ({ ...d, ...patch }))
+
+  const moduleStatuses: Record<ModuleKey, ModuleStatus> = {
+    module1: researchResult ? 'completed' : 'available',
+    module2: extractionResult ? 'completed' : researchResult ? 'available' : 'locked',
+    module3: 'locked',
+    module4: 'locked',
+  }
 
   const goNext = () => {
     if (screen === 'welcome') { navigate('step1'); return }
@@ -97,6 +118,21 @@ export default function App() {
       console.error('[Module 1] Error:', error)
       setResearchError('research-failed')
     }
+  }
+
+  const openModule = (module: ModuleKey) => {
+    setNotice('')
+    if (module === 'module1') { researchResult ? navigate('research') : startResearch(); return }
+    if (module === 'module2' && researchResult) { extractionResult ? navigate('module2') : startExtraction(); return }
+    if (module === 'module2') { navigate('module2'); return }
+    if (module === 'module3') { setNotice('Complete Module 02 requirement extraction first.'); return }
+    setNotice('Complete Module 03 skill gap analysis first.')
+  }
+
+  const continueJourney = () => {
+    if (moduleStatuses.module1 === 'available') { startResearch(); return }
+    if (moduleStatuses.module2 === 'available') { startExtraction(); return }
+    setNotice('The next module will become available after its prerequisite is complete.')
   }
 
   const startExtraction = async () => {
@@ -142,15 +178,19 @@ export default function App() {
   }
 
   if (screen === 'home') {
-    return <HomePage userData={userData} animKey={animKey} onAnalyze={startResearch} />
+    return <HomePage userData={userData} animKey={animKey} analysisId={analysisId} researchResult={researchResult} moduleStatuses={moduleStatuses} notice={notice} onAnalyze={startResearch} onOpenModule={openModule} onContinue={continueJourney} />
   }
 
   if (screen === 'research') {
-    return <ResearchPage targetJob={userData.targetJob} targetCompany={userData.noSpecificCompany ? '' : userData.targetCompany} result={researchResult} error={researchError} onRetry={startResearch} onExtract={startExtraction} />
+    return <ResearchPage targetJob={userData.targetJob} targetCompany={userData.noSpecificCompany ? '' : userData.targetCompany} result={researchResult} error={researchError} onRetry={startResearch} onExtract={startExtraction} onHome={() => navigate('home', 'back')} />
   }
 
   if (screen === 'module2') {
-    return <Module2Page targetJob={userData.targetJob} targetCompany={userData.noSpecificCompany ? '' : userData.targetCompany} result={extractionResult} error={extractionError} onRetry={startExtraction} />
+    return <Module2Page targetJob={userData.targetJob} targetCompany={userData.noSpecificCompany ? '' : userData.targetCompany} result={extractionResult} error={extractionError} onRetry={startExtraction} onHome={() => navigate('home', 'back')} onResearch={() => navigate('research')} />
+  }
+
+  if (screen === 'module3' || screen === 'module4') {
+    return <div className="min-h-screen bg-[#050505] text-[#F5F5F5] flex items-center justify-center px-6"><main className="max-w-xl w-full"><button onClick={() => navigate('home', 'back')} className="text-[#D4AF37] text-xs tracking-[0.25em] uppercase mb-16">← Home</button><p className="text-[#D4AF37] text-[10px] tracking-[0.5em] uppercase">{screen === 'module3' ? 'Module 03 / Skill Gap Analysis' : 'Module 04 / Roadmap + Progress'}</p><h1 className="text-4xl md:text-5xl font-bold uppercase mt-6">Module locked<span className="text-[#D4AF37]">.</span></h1><p className="text-[#9A9A9A] mt-5">Complete the previous module to unlock this part of your analysis.</p><button onClick={() => navigate('home', 'back')} className="mt-8 px-6 py-3 bg-[#D4AF37] text-[#050505] text-[10px] tracking-[0.25em] uppercase font-bold">Go To Home</button></main></div>
   }
 
   const step = STEPS.indexOf(screen) + 1

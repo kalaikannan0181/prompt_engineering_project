@@ -1,9 +1,16 @@
-import { UserData } from '../App'
+import { ModuleKey, ModuleStatus, UserData } from '../App'
+import { ResearchResponse } from '../module1/research'
 
 interface Props {
   userData: UserData
   animKey: number
+  analysisId: string
+  researchResult: ResearchResponse | null
+  moduleStatuses: Record<ModuleKey, ModuleStatus>
+  notice: string
   onAnalyze: () => void
+  onOpenModule: (module: ModuleKey) => void
+  onContinue: () => void
 }
 
 const HOW_IT_WORKS = [
@@ -20,6 +27,13 @@ const WHY_CARDS = [
   { title: 'Job Readiness', desc: 'Track how close you are to your target role.' },
 ]
 
+const MODULES: Array<{ key: ModuleKey; number: string; title: string; description: string; detail: string }> = [
+  { key: 'module1', number: '01', title: 'Job Requirement Research', description: 'Find out what employers are asking for right now.', detail: 'Serper · Live postings · Source tracking' },
+  { key: 'module2', number: '02', title: 'AI Requirement Extraction', description: 'Turn researched postings into employer intelligence.', detail: 'Groq AI · Normalization · Frequency' },
+  { key: 'module3', number: '03', title: 'Skill Gap Analysis', description: 'Compare your skills against actual requirements.', detail: 'Your skills · Gaps · Readiness' },
+  { key: 'module4', number: '04', title: 'Roadmap + Progress', description: 'Turn your gaps into an actionable learning path.', detail: 'Roadmap · Projects · Progress' },
+]
+
 function GoldDivider() {
   return (
     <div className="flex items-center gap-3 justify-center my-16">
@@ -30,7 +44,7 @@ function GoldDivider() {
   )
 }
 
-export default function HomePage({ userData, animKey, onAnalyze }: Props) {
+export default function HomePage({ userData, animKey, analysisId, researchResult, moduleStatuses, notice, onAnalyze, onOpenModule, onContinue }: Props) {
   const company = userData.noSpecificCompany ? 'Any Company' : userData.targetCompany || 'Any Company'
   const job = userData.targetJob || 'Your Dream Role'
   const displayName = userData.name || 'There'
@@ -86,7 +100,7 @@ export default function HomePage({ userData, animKey, onAnalyze }: Props) {
         </h1>
 
         <p className="text-[#9A9A9A] font-light leading-relaxed mb-12 max-w-md" style={{ fontSize: 'clamp(1rem, 1.5vw, 1.15rem)' }}>
-          Discover the skills standing between you<br />and your next opportunity.
+          Research the real job market.<br />Understand employer requirements.<br />Find your gaps. Build your path.
         </p>
 
         {/* Target info */}
@@ -106,6 +120,33 @@ export default function HomePage({ userData, animKey, onAnalyze }: Props) {
           Analyze My Skill Gap →
         </button>
         <p className="text-[#9A9A9A] text-xs tracking-wide">Research current market requirements before you start learning.</p>
+      </section>
+
+      <GoldDivider />
+
+      {/* JOURNEY */}
+      <section className="px-6 md:px-16 py-12 max-w-6xl mx-auto">
+        <div className="flex items-end justify-between gap-5 mb-10">
+          <div><p className="text-[#D4AF37] text-[10px] tracking-[0.5em] uppercase mb-4">Your SkillGap Journey</p><p className="text-[#9A9A9A] text-sm">One shared analysis from live research to a personalized path.</p></div>
+          <p className="hidden md:block text-[#555] text-[10px] tracking-[0.2em] uppercase">ID {analysisId.slice(0, 8)}</p>
+        </div>
+        <div className="grid md:grid-cols-4 gap-3 mb-12">
+          {MODULES.map((module, index) => { const status = moduleStatuses[module.key]; const isCurrent = status === 'available'; return <div key={module.key} className={`relative flex items-center gap-3 ${index < MODULES.length - 1 ? 'md:after:content-[\'\'] md:after:absolute md:after:top-4 md:after:left-[calc(100%+3px)] md:after:w-3 md:after:h-px md:after:bg-[#332A12]' : ''}`}><span className={`w-8 h-8 flex items-center justify-center border text-xs font-bold ${status === 'completed' ? 'border-[#D4AF37] text-[#D4AF37]' : isCurrent ? 'border-[#D4AF37] text-[#D4AF37] shadow-[0_0_16px_rgba(212,175,55,0.2)]' : 'border-[#252525] text-[#555]'}`}>{status === 'completed' ? '✓' : module.number}</span><div><p className="text-[10px] text-[#F5F5F5] uppercase tracking-[0.16em]">{module.key === 'module1' ? 'Research' : module.key === 'module2' ? 'Understand' : module.key === 'module3' ? 'Compare' : 'Improve'}</p><p className="text-[9px] text-[#666] uppercase tracking-wide mt-1">{status}</p></div></div> })}
+        </div>
+        <div className="border border-[#151515] p-7 md:p-9 flex flex-col md:flex-row md:items-center md:justify-between gap-7">
+          <div><p className="text-[#666] text-[10px] tracking-[0.3em] uppercase mb-4">Continue Your Analysis</p><p className="text-[#F5F5F5] text-lg font-semibold">{researchResult ? 'Your research is ready for AI requirement extraction.' : 'Start with fresh job-market research for your target.'}</p><p className="text-[#9A9A9A] text-sm mt-2">{researchResult ? `${researchResult.relevant_jobs} relevant postings · ${researchResult.research_date}` : `${job} · ${company}`}</p></div><button onClick={onContinue} className="px-7 py-4 bg-[#D4AF37] text-[#050505] text-[10px] tracking-[0.25em] uppercase font-bold">{researchResult ? 'Continue To Module 02 →' : 'Continue To Module 01 →'}</button>
+        </div>
+        {notice && <div className="mt-4 border border-[#4a2418] px-5 py-4 text-[#F5F5F5] text-sm">{notice}</div>}
+      </section>
+
+      <GoldDivider />
+
+      {/* MODULE CARDS */}
+      <section className="px-6 md:px-16 py-12 max-w-6xl mx-auto">
+        <p className="text-[#F5F5F5] text-xs tracking-[0.5em] uppercase mb-10 text-center">Your SkillGap Journey</p>
+        <div className="grid md:grid-cols-2 gap-4">
+          {MODULES.map(module => { const status = moduleStatuses[module.key]; const statusText = status === 'completed' ? '✓ Completed' : status === 'available' ? '● Available' : '○ Locked'; return <article key={module.key} className={`border p-7 md:p-9 transition-colors ${status === 'locked' ? 'border-[#111]' : 'border-[#1f1a0c] hover:border-[#D4AF37]'}`}><p className={`text-3xl font-bold ${status === 'locked' ? 'text-[#444]' : 'text-[#D4AF37]'}`}>{module.number}</p><h2 className="text-[#F5F5F5] text-base font-semibold uppercase tracking-[0.1em] mt-6">{module.title}</h2><p className="text-[#9A9A9A] text-sm leading-relaxed mt-3 max-w-sm">{module.description}</p><p className="text-[#666] text-[10px] uppercase tracking-[0.18em] mt-5">{module.detail}</p><div className="flex items-center justify-between gap-4 mt-8"><span className={`text-[10px] uppercase tracking-[0.2em] ${status === 'locked' ? 'text-[#555]' : 'text-[#D4AF37]'}`}>{statusText}</span><button onClick={() => onOpenModule(module.key)} className={`px-4 py-2 text-[10px] uppercase tracking-[0.18em] font-bold ${status === 'locked' ? 'border border-[#252525] text-[#666]' : 'bg-[#D4AF37] text-[#050505]'}`}>{module.key === 'module1' ? 'Open Research' : module.key === 'module2' ? 'Open AI Analysis' : module.key === 'module3' ? 'Analyze My Gap' : 'View My Roadmap'}</button></div></article> })}
+        </div>
       </section>
 
       <GoldDivider />

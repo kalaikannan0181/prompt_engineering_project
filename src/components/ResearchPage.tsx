@@ -7,11 +7,12 @@ interface Props {
   error: string | null
   onRetry: () => void
   onExtract: () => void
+  onHome: () => void
 }
 
 const PROGRESS_STEPS = ['Searching current job postings', 'Finding relevant companies', 'Analyzing job sources', 'Preparing requirements']
 
-export default function ResearchPage({ targetJob, targetCompany, result, error, onRetry, onExtract }: Props) {
+export default function ResearchPage({ targetJob, targetCompany, result, error, onRetry, onExtract, onHome }: Props) {
   if (result) {
     const researchedAt = new Date(result.research_timestamp)
     const researchedLabel = researchedAt.toLocaleString(undefined, { dateStyle: 'long', timeStyle: 'short' })
@@ -19,7 +20,7 @@ export default function ResearchPage({ targetJob, targetCompany, result, error, 
       <div className="min-h-screen bg-[#050505] text-[#F5F5F5] px-6 md:px-16 py-12 fade-in">
         <header className="max-w-6xl mx-auto flex items-center justify-between border-b border-[#151515] pb-6">
           <span className="text-sm font-bold tracking-[0.3em] uppercase">Skill<span className="text-[#D4AF37]">Gap</span></span>
-          <span className="text-[#9A9A9A] text-[10px] tracking-[0.3em] uppercase">Module 01 / Research</span>
+          <div className="flex items-center gap-5"><button onClick={onHome} className="text-[#D4AF37] text-[10px] tracking-[0.2em] uppercase">Home</button><span className="text-[#9A9A9A] text-[10px] tracking-[0.3em] uppercase">Module 01 / Research</span></div>
         </header>
         <main className="max-w-6xl mx-auto py-16">
           <p className="text-[#D4AF37] text-[10px] tracking-[0.5em] uppercase mb-5">Job Requirement Research</p>
@@ -51,8 +52,8 @@ export default function ResearchPage({ targetJob, targetCompany, result, error, 
             </div>
           ) : (
             <div className="space-y-4">
-              {result.jobs.map(job => (
-                <article key={job.source_url} className="border border-[#151515] p-7 md:p-9 hover:border-[#332A12] transition-colors">
+                {result.jobs.map((job, index) => (
+                <article key={`${job.source_url}-${job.title}-${index}`} className="border border-[#151515] p-7 md:p-9 hover:border-[#332A12] transition-colors">
                   <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-6">
                     <div>
                       <h2 className="text-lg font-semibold tracking-wide">{job.title}</h2>
