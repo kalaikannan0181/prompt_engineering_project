@@ -17,6 +17,7 @@ import { Module2Response } from './module2/extraction'
 import { Module3Response, analyzeSkillGap } from './module3/gap-analysis'
 import { Module4Response, generateRoadmap, estimateTotalHours } from './module4/roadmap'
 import Module4Page from './components/Module4Page'
+import LoadingSpinner from './components/LoadingSpinner'
 
 // UUID polyfill for browser compatibility
 const generateUUID = (): string => {
@@ -59,6 +60,7 @@ export default function App() {
   const [researchError, setResearchError] = useState<string | null>(null)
   const [extractionResult, setExtractionResult] = useState<Module2Response | null>(() => JSON.parse(localStorage.getItem('skillgap-extraction') || 'null') as Module2Response | null)
   const [extractionError, setExtractionError] = useState<string | null>(null)
+  const [researchInFlight, setResearchInFlight] = useState(false)
   const [extractionInFlight, setExtractionInFlight] = useState(false)
   const [gapAnalysisResult, setGapAnalysisResult] = useState<Module3Response | null>(() => JSON.parse(localStorage.getItem('skillgap-gap-analysis') || 'null') as Module3Response | null)
   const [gapAnalysisError, setGapAnalysisError] = useState<string | null>(null)
@@ -134,6 +136,7 @@ export default function App() {
     const payload = { analysis_id: analysisId, targetJob: userData.targetJob.trim(), targetCompany: userData.noSpecificCompany ? '' : userData.targetCompany.trim() }
     console.log('[Module 1] Request URL:', '/api/module1/research')
     console.log('[Module 1] Request payload:', payload)
+    setResearchInFlight(true)
     setResearchResult(null)
     setResearchError(null)
     navigate('research')
@@ -154,6 +157,8 @@ export default function App() {
     } catch (error) {
       console.error('[Module 1] Error:', error)
       setResearchError('research-failed')
+    } finally {
+      setResearchInFlight(false)
     }
   }
 
@@ -336,10 +341,16 @@ export default function App() {
   }
 
   if (screen === 'research') {
+    if (researchInFlight) {
+      return <LoadingSpinner title="Researching your target role." description={`${userData.targetJob} · ${userData.noSpecificCompany ? 'General market' : userData.targetCompany}`} steps={['Searching current job postings', 'Finding relevant companies', 'Analyzing job sources', 'Preparing requirements']} currentStep={1} />
+    }
     return <ResearchPage targetJob={userData.targetJob} targetCompany={userData.noSpecificCompany ? '' : userData.targetCompany} result={currentResearch} error={researchError} onRetry={startResearch} onExtract={startExtraction} onHome={() => navigate('home', 'back')} />
   }
 
   if (screen === 'module2') {
+    if (extractionInFlight) {
+      return <LoadingSpinner title="Analyzing requirements." description={`${userData.targetJob} · ${userData.noSpecificCompany ? 'General market' : userData.targetCompany}`} steps={['Loading job postings', 'Processing with AI', 'Extracting skills', 'Normalizing requirements']} currentStep={2} />
+    }
     return <Module2Page targetJob={userData.targetJob} targetCompany={userData.noSpecificCompany ? '' : userData.targetCompany} researchCount={currentResearch?.relevant_jobs ?? 0} result={currentExtraction} error={extractionError} onRetry={startExtraction} onHome={() => navigate('home', 'back')} onResearch={() => navigate('research')} />
   }
 
