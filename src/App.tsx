@@ -143,14 +143,13 @@ export default function App() {
       navigate('module2')
       return
     }
-    if (module === 'module3') { setNotice('Complete Module 02 requirement extraction first.'); return }
-    setNotice('Complete Module 04 skill gap analysis first.')
+    if (module === 'module3') { navigate('module3'); return }
+    if (module === 'module4') { navigate('module4'); return }
   }
 
   const continueJourney = () => {
-    if (moduleStatuses.module1 === 'available') { startResearch(); return }
-    if (moduleStatuses.module2 === 'available') { startExtraction(); return }
-    setNotice('The next module will become available after its prerequisite is complete.')
+    // Just return to home - users select modules from the module cards
+    navigate('home')
   }
 
   const startExtraction = async () => {
