@@ -1,0 +1,8 @@
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { Plugin } from 'vite';
+import { extractWithGroq } from './groqSkillExtractor';
+
+function send(response: ServerResponse, status: number, body: object) { response.statusCode = status; response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify(body)); }
+async function readBody(request: IncomingMessage): Promise<string> { let body = ''; for await (const chunk of request) body += chunk; return body; }
+
+export function skillApiPlugin(): Plugin { return { name: 'skill-extraction-api', configureServer(server) { server.middlewares.use('/api/skills/extract', async (request, response) => { if (request.method !== 'POST') return send(response, 405, { success: false, error: 'Method not allowed.' }); try { const input = JSON.parse(await readBody(request)) as { jobDescription?: unknown }; if (typeof input.jobDescription !== 'string' || input.jobDescription.trim().length < 30) return send(response, 400, { success: false, error: 'Please provide a job description with at least 30 characters.' }); const skills = await extractWithGroq(input.jobDescription.trim()); return send(response, 200, { success: true, skills }); } catch (error) { const message = error instanceof Error ? error.message : 'Unable to extract skills.'; const status = message.includes('rate limit') ? 429 : message.includes('malformed') || message.includes('invalid') || message.includes('missing') ? 502 : 500; return send(response, status, { success: false, error: message }); } }); } }; }

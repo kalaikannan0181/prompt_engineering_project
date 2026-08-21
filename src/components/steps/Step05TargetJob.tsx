@@ -24,9 +24,9 @@ export default function Step05TargetJob({ userData, updateData, onNext }: Props)
 
   return (
     <div className="w-full max-w-xl">
-      <div className="text-[#D4AF37] font-bold leading-none mb-8 select-none" style={{ fontSize: 'clamp(3rem, 8vw, 5rem)' }}>05</div>
+      <div className="text-[#D4AF37] font-bold leading-none mb-8 select-none" style={{ fontSize: 'clamp(3rem, 8vw, 5rem)' }}>04</div>
 
-      <p className="text-[#9A9A9A] text-xs tracking-[0.35em] uppercase mb-4">What job are you aiming for?</p>
+      <p className="text-[#9A9A9A] text-xs tracking-[0.35em] uppercase mb-4">What career are you targeting?</p>
       <h1 className="text-[#F5F5F5] font-semibold leading-tight mb-10" style={{ fontSize: 'clamp(1.75rem, 4vw, 2.75rem)' }}>
         I want to become a...
       </h1>
@@ -56,6 +56,20 @@ export default function Step05TargetJob({ userData, updateData, onNext }: Props)
           </button>
         ))}
       </div>
+
+      <p className="text-[#9A9A9A] text-[10px] tracking-[0.3em] uppercase mt-8 mb-3">Target company (optional)</p>
+      <input
+        type="text"
+        value={userData.noSpecificCompany ? '' : userData.targetCompany}
+        onChange={event => updateData({ targetCompany: event.target.value, noSpecificCompany: false })}
+        placeholder="Any company"
+        disabled={userData.noSpecificCompany}
+        className="w-full bg-transparent border-b border-[#332A12] focus:border-[#D4AF37] outline-none text-[#F5F5F5] text-lg py-3 placeholder:text-[#2a2a2a] transition-colors duration-300 disabled:opacity-30"
+      />
+      <button onClick={() => updateData({ noSpecificCompany: !userData.noSpecificCompany, targetCompany: userData.noSpecificCompany ? userData.targetCompany : '' })} className={`mt-4 flex items-center gap-3 text-sm tracking-wide ${userData.noSpecificCompany ? 'text-[#F5F5F5]' : 'text-[#9A9A9A]'}`}>
+        <span className={`w-4 h-4 border flex items-center justify-center ${userData.noSpecificCompany ? 'border-[#D4AF37] bg-[#D4AF37]' : 'border-[#333]'}`}>{userData.noSpecificCompany && <span className="text-[#050505] text-xs">✓</span>}</span>
+        I don&apos;t have a specific company in mind
+      </button>
 
       {error && <p className="mt-4 text-[#D4AF37] text-xs tracking-widest uppercase">{error}</p>}
 

@@ -1,4 +1,5 @@
 import { ResearchResponse } from '../module1/research'
+import ErrorDisplay from './ErrorDisplay'
 
 interface Props {
   targetJob: string
@@ -90,6 +91,29 @@ export default function ResearchPage({ targetJob, targetCompany, result, error, 
             </section>
           )}
 
+          {result.requirements.length > 0 && (
+            <section className="mt-16 grid lg:grid-cols-2 gap-10">
+              <div>
+                <p className="text-[#D4AF37] text-[10px] tracking-[0.5em] uppercase mb-5">What Employers Are Asking For</p>
+                <div className="border-y border-[#151515] divide-y divide-[#151515]">
+                  {result.requirements.slice(0, 12).map(requirement => (
+                    <div key={requirement.skill} className="flex items-center justify-between gap-4 py-4">
+                      <span className="text-[#F5F5F5] text-sm">{requirement.skill}</span>
+                      <span className="text-[#D4AF37] text-xs font-bold">{requirement.job_count} / {requirement.total_jobs} jobs</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <p className="text-[#D4AF37] text-[10px] tracking-[0.5em] uppercase mb-5">Initial Requirement View</p>
+                <div className="border-y border-[#151515] divide-y divide-[#151515]">
+                  <div className="py-4"><p className="text-[#666] text-[10px] uppercase tracking-[0.2em] mb-3">Live requirements collected</p><p className="text-[#F5F5F5] text-sm">{result.requirements.length} calculated from {result.relevant_jobs} postings</p></div>
+                  <div className="py-4"><p className="text-[#666] text-[10px] uppercase tracking-[0.2em] mb-3">Potential missing areas</p><p className="text-[#9A9A9A] text-sm">Compare these requirements with your skills in Module 02.</p></div>
+                </div>
+              </div>
+            </section>
+          )}
+
           {result.research_history.length > 1 && (
             <section className="mt-16">
               <p className="text-[#D4AF37] text-[10px] tracking-[0.5em] uppercase mb-5">Research History</p>
@@ -116,11 +140,7 @@ export default function ResearchPage({ targetJob, targetCompany, result, error, 
         <h1 className="text-4xl md:text-5xl font-bold uppercase tracking-[0.06em] leading-tight">Researching your target role<span className="text-[#D4AF37]">.</span></h1>
         <p className="text-[#9A9A9A] mt-5">{targetJob} · {targetCompany || 'General market'}</p>
         {error ? (
-          <div className="border border-[#4a2418] p-6 mt-12">
-            <p className="text-[#F5F5F5]">We couldn't complete the job research right now.</p>
-            <p className="text-[#9A9A9A] text-sm mt-2">Please try again.</p>
-            <button onClick={onRetry} className="mt-6 px-6 py-3 bg-[#D4AF37] text-[#050505] text-[10px] tracking-[0.25em] uppercase font-bold">Retry Research</button>
-          </div>
+          <div className="mt-12"><ErrorDisplay error={error} onRetry={onRetry} actionLabel="Retry Research" /></div>
         ) : (
           <div className="mt-12 space-y-5">
             {PROGRESS_STEPS.map((step, index) => (
