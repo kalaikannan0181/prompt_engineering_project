@@ -1,4 +1,4 @@
-import type { LiveSource } from '../types'
+import type { LiveSource } from '../types.ts'
 
 const SERPER_URL = 'https://google.serper.dev/search'
 

@@ -13,6 +13,7 @@ Return JSON only in this shape:
       "normalized_name": "Python",
       "category": "Programming Language",
       "importance": "required",
+      "confidence": 0.95,
       "evidence": "exact text from supplied data"
     }
   ],
@@ -26,6 +27,7 @@ Return JSON only in this shape:
 Allowed categories: Programming Language, Framework, Library, Database, API / Architecture, Cloud, DevOps, Testing, Tool, Technical Concept, Soft Skill, Education, Experience, Certification, Responsibility.
 Allowed importance values: required, preferred, nice_to_have, unknown.
 Every extracted item must include evidence copied exactly or nearly exactly from the supplied data. Do not add technologies, skills, education, experience, certifications, or responsibilities that are absent.
+confidence must be a number from 0 to 1 and reflect how directly the supplied text supports the item.
 
 SUPPLIED JOB DATA
 job_id: ${job.job_id}

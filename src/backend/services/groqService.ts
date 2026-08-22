@@ -1,4 +1,4 @@
-import type { ChatMessage, LiveSource } from '../types'
+import type { ChatMessage, LiveSource } from '../types.ts'
 
 const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions'
 

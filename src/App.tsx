@@ -319,7 +319,7 @@ export default function App() {
         user_skill_count: userData.skills.length,
         market_skill_count: analysis.total_required_skills,
         summary: analysis,
-        all_comparisons: comparisons,
+        all_comparisons: analysis.comparisons,
         analysis_date: new Date().toLocaleDateString(),
         analysis_timestamp: new Date().toISOString(),
       }
@@ -369,6 +369,95 @@ export default function App() {
       console.error('[Module 4] Error:', error)
       setRoadmapError('roadmap-generation-failed')
     }
+  }
+
+  const reanalyzeProfile = (completedSkills: string[]) => {
+    const nextSkills = [...new Set([...userData.skills, ...completedSkills])]
+    updateData({ skills: nextSkills })
+
+    if (!currentExtraction) return
+
+    const userSkillsNormalized = new Set(nextSkills.map(s => s.toLowerCase().trim()))
+    const allMarketSkills = [
+      ...currentExtraction.technical_skills.map(s => ({ ...s, type: 'technical' })),
+      ...currentExtraction.soft_skills.map(s => ({ ...s, type: 'soft' })),
+      ...currentExtraction.frameworks.map(s => ({ ...s, type: 'framework' })),
+      ...currentExtraction.databases.map(s => ({ ...s, type: 'database' })),
+      ...currentExtraction.cloud.map(s => ({ ...s, type: 'cloud' })),
+    ]
+
+    const comparisons = allMarketSkills.map(ms => ({
+      skill: ms.name,
+      normalized_name: ms.normalized_name,
+      category: ms.category,
+      user_has: Array.from(userSkillsNormalized).some(us => us.includes(ms.normalized_name.toLowerCase()) || ms.normalized_name.toLowerCase().includes(us)),
+      user_level: 'intermediate' as const,
+      market_demand: ms.frequency > 50 ? ('high' as const) : ms.frequency > 25 ? ('medium' as const) : ('low' as const),
+      market_frequency: ms.frequency,
+      status: (Array.from(userSkillsNormalized).some(us => us.includes(ms.normalized_name.toLowerCase())) ? 'match' : ms.frequency > 30 ? 'gap' : 'partial_gap') as const,
+      priority: (ms.frequency > 50 ? 'critical' : ms.frequency > 25 ? 'high' : 'medium') as const,
+      why_needed: `${ms.frequency}% of employers require this skill.`,
+    }))
+
+    const analysis = analyzeSkillGap({
+      analysis_id: analysisId,
+      target_job: userData.targetJob,
+      target_company: userData.noSpecificCompany ? '' : userData.targetCompany,
+      user_skills: nextSkills,
+      market_data: {
+        technical_skills: currentExtraction.technical_skills,
+        soft_skills: currentExtraction.soft_skills,
+        frameworks: currentExtraction.frameworks,
+        libraries: currentExtraction.libraries,
+        databases: currentExtraction.databases,
+        cloud: currentExtraction.cloud,
+        total_jobs: currentExtraction.research.total_jobs,
+      },
+    })
+
+    const newGapAnalysis: Module3Response = {
+      success: true,
+      analysis_id: analysisId,
+      target: { job: userData.targetJob, company: userData.targetCompany },
+      target_job: userData.targetJob,
+      target_company: userData.targetCompany,
+      user_skill_count: nextSkills.length,
+      market_skill_count: analysis.total_required_skills,
+      summary: analysis,
+      all_comparisons: analysis.comparisons,
+      analysis_date: new Date().toLocaleDateString(),
+      analysis_timestamp: new Date().toISOString(),
+    }
+    setGapAnalysisResult(newGapAnalysis)
+
+    const critical_gaps = newGapAnalysis.summary.critical_gaps || []
+    const high_priority_gaps = newGapAnalysis.summary.high_priority_gaps || []
+    const partial_skills = newGapAnalysis.all_comparisons?.filter(c => c.status === 'partial_gap') || []
+
+    const phases = generateRoadmap({
+      critical_gaps,
+      high_priority_gaps,
+      partial_skills,
+      target_job: userData.targetJob,
+      overall_match_score: newGapAnalysis.summary.overall_match_score,
+    }, newGapAnalysis.all_comparisons || [])
+
+    const totalHours = estimateTotalHours(phases)
+
+    const newRoadmap: Module4Response = {
+      success: true,
+      analysis_id: analysisId,
+      target: { job: userData.targetJob, company: userData.targetCompany },
+      target_job: userData.targetJob,
+      target_company: userData.targetCompany,
+      overall_readiness: newGapAnalysis.summary.overall_match_score,
+      phases,
+      total_estimated_hours: totalHours,
+      roadmap_generated_at: new Date().toISOString(),
+    }
+    setRoadmapResult(newRoadmap)
+    localStorage.setItem('skillgap-gap-analysis', JSON.stringify(newGapAnalysis))
+    localStorage.setItem('skillgap-roadmap', JSON.stringify(newRoadmap))
   }
 
   const performResumeAnalysis = async () => {
@@ -487,7 +576,13 @@ export default function App() {
   if (screen === 'module4') {
     return (
       <>
-        <Module4Page targetJob={userData.targetJob} targetCompany={userData.noSpecificCompany ? '' : userData.targetCompany} result={roadmapResult} onHome={() => navigate('home', 'back')} />
+        <Module4Page
+          userData={userData}
+          gapAnalysisResult={currentGapAnalysis}
+          result={roadmapResult}
+          onHome={() => navigate('home', 'back')}
+          onReanalyze={reanalyzeProfile}
+        />
         <FloatingAIButton onClick={() => setShowAIAssistant(true)} />
         <AIAssistant isOpen={showAIAssistant} onClose={() => setShowAIAssistant(false)} userData={userData} researchResult={currentResearch} extractionResult={currentExtraction} gapAnalysisResult={currentGapAnalysis} roadmapResult={roadmapResult} />
       </>

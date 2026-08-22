@@ -220,7 +220,7 @@ async function fetchJobContent(job: ResearchJob): Promise<ResearchJob> {
   }
 }
 
-export async function researchJobs(request: ResearchRequest, apiKey: string, groqApiKey: string | undefined, model = 'openai/gpt-oss-20b', geminiApiKey?: string, geminiModel = 'gemini-flash-latest'): Promise<ResearchResponse> {
+export async function researchJobs(request: ResearchRequest, apiKey: string, groqApiKey: string | undefined, model = 'openai/gpt-oss-120b', geminiApiKey?: string, geminiModel = 'gemini-flash-latest'): Promise<ResearchResponse> {
   console.log('[MODULE1] Research started')
   const queryResult = await aiJson<{ queries?: string[] }>(`Generate 5 to 8 distinct search queries for live job postings and employer hiring pages for this exact target. Do not assume an IT career. Respect company, location, experience, job type, and domain. Return {"queries":["..."]}. TARGET: ${JSON.stringify(request)}`, groqApiKey, model, geminiApiKey, geminiModel)
   const queries = [...new Set((queryResult.queries ?? []).filter(query => typeof query === 'string' && query.trim()).map(query => query.trim()))]

@@ -1,4 +1,4 @@
-import type { ChatMessage } from '../types'
+import type { ChatMessage } from '../types.ts'
 
 const conversationStore = new Map<string, ChatMessage[]>()
 

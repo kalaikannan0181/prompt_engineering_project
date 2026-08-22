@@ -1,4 +1,4 @@
-import type { MinimalProfile, SkillGapAnalysisSnapshot } from '../types'
+import type { MinimalProfile, SkillGapAnalysisSnapshot } from '../types.ts'
 
 export function buildSkillGapContext(
   profile?: MinimalProfile,

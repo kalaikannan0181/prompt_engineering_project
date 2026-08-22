@@ -3,14 +3,14 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import path from 'node:path'
 
-import siteConfiguration from './.figma/make/site.json'
-import { researchJobs, ResearchError } from './src/module1/research'
-import { extractRequirements, ExtractionError, type Module2Request } from './src/module2/extraction'
-import { findLearningResources, ResourceSearchError } from './src/module4/resources'
-import { analyzeResume, ResumeAnalysisError } from './src/module3/resume-analysis'
-import { getInterviewQuestion, evaluateAnswer, InterviewBotError } from './src/module3/interview-bot'
-import { generateAIResponse, AIServiceError, type AIChatRequest } from './src/module-ai/skillgap-ai'
-import { handleAiChat } from './src/backend/services/aiOrchestrator'
+import siteConfiguration from './.figma/make/site.json' with { type: 'json' }
+import { researchJobs, ResearchError } from './src/module1/research.ts'
+import { extractRequirements, ExtractionError, type Module2Request } from './src/module2/extraction.ts'
+import { findLearningResources, ResourceSearchError } from './src/module4/resources.ts'
+import { analyzeResume, ResumeAnalysisError } from './src/module3/resume-analysis.ts'
+import { getInterviewQuestion, evaluateAnswer, InterviewBotError } from './src/module3/interview-bot.ts'
+import { generateAIResponse, AIServiceError, type AIChatRequest } from './src/module-ai/skillgap-ai.ts'
+import { handleAiChat } from './src/backend/services/aiOrchestrator.ts'
 
 // Vite config — https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
@@ -43,7 +43,7 @@ export default defineConfig(({ mode }) => {
     ],
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, './src'),
+        '@': path.resolve(import.meta.dirname, './src'),
       },
     },
     server: {

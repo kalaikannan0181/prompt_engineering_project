@@ -45,7 +45,7 @@ export async function startInterviewSession(
 export async function getInterviewQuestion(
   session: InterviewSession,
   apiKey: string,
-  model = 'openai/gpt-oss-20b'
+  model = 'openai/gpt-oss-120b'
 ): Promise<string> {
   const skillsContext = session.user_skills.length > 0 ? `User skills: ${session.user_skills.join(', ')}` : 'User is a fresher'
   const difficultyHint = {
@@ -88,7 +88,7 @@ export async function evaluateAnswer(
   userAnswer: string,
   session: InterviewSession,
   apiKey: string,
-  model = 'openai/gpt-oss-20b'
+  model = 'openai/gpt-oss-120b'
 ): Promise<{ feedback: string; score: number; nextQuestion: string }> {
   const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
     method: 'POST',

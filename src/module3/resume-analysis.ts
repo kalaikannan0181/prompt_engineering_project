@@ -39,7 +39,7 @@ async function extractText(fileName: string, mimeType: string, data: Buffer): Pr
   throw new ResumeAnalysisError('unsupported-file', 'Only PDF, DOCX, and TXT resumes are supported')
 }
 
-export async function analyzeResume(input: { file_name: string; mime_type: string; base64: string; target_job: string; user_skills: string[]; market_skills: string[] }, apiKey: string, model = 'openai/gpt-oss-20b'): Promise<ResumeAnalysisResponse> {
+export async function analyzeResume(input: { file_name: string; mime_type: string; base64: string; target_job: string; user_skills: string[]; market_skills: string[] }, apiKey: string, model = 'openai/gpt-oss-120b'): Promise<ResumeAnalysisResponse> {
   const text = await extractText(input.file_name, input.mime_type, Buffer.from(input.base64, 'base64'))
   if (!text.trim()) throw new ResumeAnalysisError('empty-resume', 'The uploaded resume did not contain readable text')
   const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {

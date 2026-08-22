@@ -1,4 +1,4 @@
-import { buildExtractionPrompt } from './prompt'
+import { buildExtractionPrompt } from './prompt.ts'
 
 export type Importance = 'required' | 'preferred' | 'nice_to_have' | 'unknown'
 
@@ -20,6 +20,8 @@ export interface Module2Item {
   total_jobs: number
   frequency: number
   demand_level: 'high' | 'medium' | 'lower'
+  confidence?: number
+  original_name?: string
 }
 
 export interface Module2Insight {
@@ -128,9 +130,20 @@ interface SourceJob {
 const BATCH_SIZE = 2
 const IMPORTANCE_RANK: Record<Importance, number> = { unknown: 0, nice_to_have: 1, preferred: 2, required: 3 }
 const DEMAND_THRESHOLDS = { high: 70, medium: 40 }
+const ALLOWED_CATEGORIES = new Set(['Programming Language', 'Framework', 'Library', 'Database', 'API / Architecture', 'Cloud', 'DevOps', 'Testing', 'Tool', 'Technical Concept', 'Soft Skill', 'Education', 'Experience', 'Certification', 'Responsibility'])
 
 function asString(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value.trim() : null
+}
+
+function parseModelJson(text: string): unknown {
+  const cleaned = text.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '')
+  try { return JSON.parse(cleaned) } catch {
+    const start = cleaned.indexOf('{')
+    const end = cleaned.lastIndexOf('}')
+    if (start < 0 || end <= start) throw new Error('The AI returned malformed JSON.')
+    return JSON.parse(cleaned.slice(start, end + 1))
+  }
 }
 
 function sourceText(job: SourceJob): string {
@@ -154,13 +167,17 @@ function normalizeItem(raw: unknown, job: SourceJob): Omit<Module2Item, 'job_cou
   const category = asString(value.category)
   const evidenceText = asString(value.evidence) ?? (Array.isArray(value.evidence) ? asString(value.evidence[0]) : null) ?? (name ? evidenceFromSource(job, name) : null)
   const importance = value.importance
-  if (!name || !normalizedName || !category || !evidenceText || !['required', 'preferred', 'nice_to_have', 'unknown'].includes(String(importance))) return null
+  const confidence = Number(value.confidence)
+  if (!name || !normalizedName || !category || !ALLOWED_CATEGORIES.has(category) || !evidenceText || !['required', 'preferred', 'nice_to_have', 'unknown'].includes(String(importance))) return null
   if (!sourceHasEvidence(job, evidenceText)) return null
   return {
     name,
     normalized_name: normalizedName,
     category,
     importance: importance as Importance,
+    confidence: Number.isFinite(confidence) ? Math.max(0, Math.min(1, confidence)) : undefined,
+    original_name: name,
+    demand_level: 'lower',
     evidence: [{ job_id: job.job_id, title: job.title, company: job.company, text: evidenceText, source_url: job.source_url }],
   }
 }
@@ -216,7 +233,13 @@ async function extractOne(job: SourceJob, apiKey: string, model: string): Promis
     const payload = JSON.parse(responseText) as { choices?: Array<{ message?: { content?: string } }> }
     const content = payload.choices?.[0]?.message?.content
     if (!content) throw new ExtractionError('groq-request-failed', 'Groq returned no extraction content')
-    return parseJobResponse(JSON.parse(content), job)
+    try { return parseJobResponse(parseModelJson(content), job) } catch (error) {
+      if (attempt === 0) {
+        console.warn('[SkillGap Module 2] Invalid JSON; retrying extraction')
+        continue
+      }
+      throw new ExtractionError('groq-request-failed', error instanceof Error ? error.message : 'Groq returned invalid extraction JSON')
+    }
   }
   throw new Error('Groq extraction retry limit reached')
 }
@@ -292,7 +315,7 @@ Requirements: ${JSON.stringify(items.map(item => ({ name: item.normalized_name, 
   }
 }
 
-export async function extractRequirements(request: Module2Request, apiKey: string, model = 'openai/gpt-oss-20b'): Promise<Module2Response> {
+export async function extractRequirements(request: Module2Request, apiKey: string, model = 'openai/gpt-oss-120b'): Promise<Module2Response> {
   const sourceJobs: SourceJob[] = request.jobs.map((job, index) => ({ ...job, job_id: job.job_id || `job_${String(index + 1).padStart(3, '0')}` }))
   const extractedJobs: Module2Job[] = []
   for (let index = 0; index < sourceJobs.length; index += BATCH_SIZE) {

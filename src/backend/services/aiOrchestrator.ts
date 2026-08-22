@@ -1,10 +1,10 @@
-import { buildGroqMessages, buildSkillGapSystemPrompt, chatWithGroq, buildLiveResearchSummary } from './groqService'
-import { buildSkillGapContext } from './skillgapContext'
-import { searchWithSerper } from './serperService'
-import { appendConversationMessages, createConversationId, getConversationHistory } from './conversationService'
-import type { ChatMessage, ChatRequest, ChatResponse, MinimalProfile, SkillGapAnalysisSnapshot, LiveSource } from '../types'
+import { buildGroqMessages, buildSkillGapSystemPrompt, chatWithGroq, buildLiveResearchSummary } from './groqService.ts'
+import { buildSkillGapContext } from './skillgapContext.ts'
+import { searchWithSerper } from './serperService.ts'
+import { appendConversationMessages, createConversationId, getConversationHistory } from './conversationService.ts'
+import type { ChatMessage, ChatRequest, ChatResponse, MinimalProfile, SkillGapAnalysisSnapshot, LiveSource } from '../types.ts'
 
-const DEFAULT_MODEL = 'openai/gpt-oss-20b'
+const DEFAULT_MODEL = 'openai/gpt-oss-120b'
 
 const shouldUseLiveResearch = (message: string): boolean => {
   const text = message.toLowerCase()

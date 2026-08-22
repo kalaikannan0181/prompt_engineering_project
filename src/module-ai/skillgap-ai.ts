@@ -38,7 +38,7 @@ export class AIServiceError extends Error {
 export async function generateAIResponse(
   request: AIChatRequest,
   apiKey: string,
-  model = 'openai/gpt-oss-20b'
+  model = 'openai/gpt-oss-120b'
 ): Promise<AIChatResponse> {
   const systemPrompt = buildSystemPrompt(request.context)
   const userMessage = buildUserMessage(request.query, request.context)
